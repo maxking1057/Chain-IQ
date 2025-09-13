@@ -1,0 +1,2401 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comprehensive Admin Panel</title>
+
+    <!-- Google Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PapaParse for CSV Import/Export functionality -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/papaparse/5.3.2/papaparse.min.js"></script>
+    <!-- QR Code Generator Library for Crypto Addresses -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+
+    <!-- This style block allows for dynamic theme changes from the Platform Settings page -->
+    <style id="dynamic-styles">
+        :root {
+            --bg-dark: #0a0a0f;
+            --bg-dark-gray: #121218;
+            --bg-gray: #1e1e26;
+            --border: #2a2a34;
+            --text-primary: #f0f0f5;
+            --text-secondary: #a0a0b0;
+            --text-tertiary: #6a6a7a;
+            --accent-green: #20e6a0;
+            --accent-red: #ff5a5a;
+            --accent-yellow: #ffd75a;
+            --accent-blue: #5a8cff;
+            --highlight: rgba(90, 140, 255, .1);
+            --font-family: 'Inter', sans-serif;
+            --font-color-primary: var(--text-primary);
+            --button-color: var(--accent-blue);
+            --card-color: var(--bg-dark-gray);
+        }
+    </style>
+    <!-- Main static CSS for the application layout and components -->
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0
+        }
+
+        html,
+        body {
+            height: 100%
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: var(--bg-dark);
+            color: var(--font-color-primary);
+            -webkit-font-smoothing: antialiased;
+            line-height: 1.5;
+            overflow-x: hidden;
+        }
+        
+        .hidden { display: none !important; }
+
+        /* Sidebar Styles */
+        .sidebar {
+            width: 260px;
+            background: linear-gradient(180deg, var(--bg-dark-gray), var(--bg-dark));
+            border-right: 1px solid var(--border);
+            padding: 2rem 1rem;
+            transition: width 0.3s ease;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .sidebar-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2rem;
+            gap: 0.5rem;
+        }
+        .sidebar-logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent-yellow);
+        }
+        .sidebar-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+
+        .sidebar-nav a {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            color: var(--text-secondary);
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+            transition: background-color 0.2s, color 0.2s;
+            font-size: 14px;
+        }
+        .sidebar-nav a:hover {
+            background-color: var(--highlight);
+            color: var(--text-primary);
+        }
+        .sidebar-nav a.active {
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-yellow));
+            color: #000;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(90, 140, 255, 0.3);
+        }
+        .sidebar-nav a i {
+            width: 20px;
+            margin-right: 1rem;
+            text-align: center;
+        }
+        
+        .sidebar-footer a {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            color: var(--text-secondary);
+            border-radius: 8px;
+            margin-top: 1rem;
+            transition: background-color 0.2s, color 0.2s;
+            font-size: 14px;
+            border: 1px solid var(--border);
+        }
+        .sidebar-footer a:hover {
+             background-color: var(--accent-red);
+             border-color: var(--accent-red);
+             color: var(--text-primary);
+        }
+         .sidebar-footer a i {
+            width: 20px;
+            margin-right: 1rem;
+            text-align: center;
+        }
+
+
+        /* Main Panel & Header Styles */
+        .main-panel {
+            flex-grow: 1;
+            overflow-y: auto;
+            height: 100vh;
+        }
+        
+        .main-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border);
+            background-color: var(--bg-dark-gray);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .main-header-title {
+            font-size: 1.75rem;
+            font-weight: 700;
+        }
+        
+        .main-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+        
+        .search-bar {
+            position: relative;
+        }
+        .search-bar input {
+             background-color: var(--bg-gray);
+             border: 1px solid var(--border);
+             border-radius: 8px;
+             padding: 0.5rem 1rem 0.5rem 2.5rem;
+             color: var(--text-primary);
+             width: 250px;
+             transition: all 0.2s;
+        }
+        .search-bar input:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            width: 300px;
+        }
+         .search-bar i {
+             position: absolute;
+             left: 1rem;
+             top: 50%;
+             transform: translateY(-50%);
+             color: var(--text-tertiary);
+         }
+        
+        .notification-bell {
+            position: relative;
+            color: var(--text-secondary);
+            font-size: 1.25rem;
+            cursor: pointer;
+        }
+        .notification-bell .dot {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 8px;
+            height: 8px;
+            background-color: var(--accent-red);
+            border-radius: 50%;
+            border: 2px solid var(--bg-dark-gray);
+        }
+        
+        .admin-profile {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .admin-profile img {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+        }
+        .admin-profile-name {
+            font-weight: 600;
+        }
+        .admin-profile-role {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+        
+        .main-content {
+            padding: 2rem;
+        }
+
+
+        /* Modal Styles */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 200;
+            display: none; 
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .modal.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal .modal-content {
+            background: linear-gradient(145deg, var(--bg-dark-gray), #1e1e26);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            width: 90%;
+            max-width: 500px;
+            padding: 32px;
+            position: relative;
+            transform: translateY(-20px);
+            transition: transform 0.3s ease;
+            overflow-y: auto;
+            max-height: 90vh;
+        }
+        
+        .modal.active .modal-content {
+            transform: translateY(0);
+        }
+
+        .modal .modal-content.modal-lg {
+            max-width: 800px;
+        }
+        .modal .modal-content.modal-xl {
+            max-width: 960px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .modal-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .modal-close-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .modal-close-btn:hover {
+            color: var(--accent-red);
+        }
+
+        /* Form Styles */
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .form-input,
+        .form-select,
+        .form-textarea {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--bg-gray);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .form-input:focus,
+        .form-select:focus,
+        .form-textarea:focus {
+            border-color: var(--accent-yellow);
+        }
+
+        .form-select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="%23a0a0b0" viewBox="0 0 16 16"><path d="M8 11L3 6h10z"/></svg>');
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+        }
+
+        .btn-submit-card {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent-yellow), #f0b90b);
+            color: #000;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 16px;
+        }
+
+        .btn-submit-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(252, 213, 53, 0.4);
+        }
+        
+        .btn-secondary {
+            background: var(--bg-gray);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+        .btn-secondary:hover {
+            border-color: var(--accent-yellow);
+        }
+
+
+        /* General Admin Panel Section Styles */
+        .admin-section {
+            background: var(--bg-dark-gray);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .admin-section-header {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        /* Table Styles */
+        .admin-table-container {
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .admin-table {
+            width: 100%;
+            min-width: 600px;
+            border-collapse: collapse;
+        }
+
+        .admin-table th,
+        .admin-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            font-size: 13px;
+        }
+        
+        .admin-table tr:last-child td { 
+            border-bottom: none; 
+        }
+
+        .admin-table th {
+            background-color: var(--bg-gray);
+            color: var(--text-secondary);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        /* Table Action Button Styles */
+        .admin-table td .btn-small {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-right: 8px;
+            white-space: nowrap;
+            border: none;
+        }
+        
+        .admin-table td .btn-delete {
+            background-color: var(--accent-red);
+            color: #fff;
+        }
+
+        .admin-table td .btn-delete:hover {
+            background-color: #e04a4a;
+        }
+
+        .admin-table td .btn-edit,
+        .admin-table td .btn-edit-name,
+        .btn-edit-email {
+            background-color: var(--accent-blue);
+            color: #fff;
+        }
+
+        .admin-table td .btn-edit:hover,
+        .admin-table td .btn-edit-name:hover,
+        .btn-edit-email:hover {
+            background-color: #4a77e0;
+        }
+
+        .admin-table td .btn-password,
+        .admin-table td .btn-pin {
+            background-color: var(--accent-yellow);
+            color: #000;
+        }
+
+        .admin-table td .btn-password:hover,
+        .admin-table td .btn-pin:hover {
+            background-color: #f0b90b;
+        }
+
+        .admin-table td .btn-otp,
+        .admin-table td .btn-accept {
+            background-color: var(--accent-green);
+            color: #000;
+        }
+
+        .admin-table td .btn-otp:hover,
+        .admin-table td .btn-accept:hover {
+            background-color: #1aae86;
+        }
+        .admin-table td .btn-freeze {
+            background-color: var(--accent-blue);
+            color: #fff;
+        }
+        
+        .admin-table td .btn-audit { background-color: var(--bg-gray); color: var(--text-primary); border: 1px solid var(--border); }
+        .admin-table td .btn-audit:hover { border-color: var(--accent-yellow); }
+
+
+        .form-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .form-row>.form-group {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 640px) {
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+
+            .form-row>.form-group {
+                margin-bottom: 16px;
+            }
+        }
+
+        .inline-field-with-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        /* Status Badge Styles */
+        .status-badge {
+            padding: 4px 10px; border-radius: 12px; font-size: 11px;
+            font-weight: 700; text-transform: uppercase;
+        }
+        .status-active, .kyc-status-verified { color: var(--accent-green); background-color: rgba(32, 230, 160, 0.1); }
+        .status-pending, .kyc-status-pending { color: var(--accent-yellow); background-color: rgba(255, 215, 90, 0.1); }
+        .status-suspended, .status-frozen, .status-deprecated { color: var(--accent-blue); background-color: rgba(90, 140, 255, 0.1); }
+        .status-deleted, .status-blacklisted, .kyc-status-not-submitted { color: var(--accent-red); background-color: rgba(255, 90, 90, 0.1); }
+
+        /* Custom Toggle Switch for Admin Panel */
+        .toggle-switch-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+        }
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: var(--border);
+            transition: .2s;
+            border-radius: 26px;
+        }
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: var(--text-primary);
+            transition: .2s;
+            border-radius: 50%;
+        }
+        input:checked + .toggle-slider {
+            background-color: var(--accent-yellow);
+        }
+        input:checked + .toggle-slider:before {
+            transform: translateX(24px);
+        }
+
+        /* Notification Toast */
+        .notification-toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            z-index: 1000;
+            display: none;
+            animation: fadeInOut 3s ease-in-out;
+        }
+
+        @keyframes fadeInOut {
+            0%, 100% { opacity: 0; transform: translateY(20px); }
+            10%, 90% { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Dashboard Specific Styles */
+        .dashboard-card {
+            background: var(--card-color);
+            border: 1px solid var(--border);
+            border-radius: .75rem;
+            padding: 1.5rem;
+        }
+        fieldset:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .user-search-result-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .user-search-result-item:hover {
+            background-color: var(--highlight);
+        }
+        
+        .activity-feed {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+        .activity-item {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .activity-item:last-child {
+            border-bottom: none;
+        }
+        .activity-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 1rem;
+            flex-shrink: 0;
+        }
+        .activity-icon.login { background-color: rgba(32, 230, 160, 0.1); color: var(--accent-green); }
+        .activity-icon.failed-login { background-color: rgba(255, 90, 90, 0.1); color: var(--accent-red); }
+        .activity-icon.password-change { background-color: rgba(255, 215, 90, 0.1); color: var(--accent-yellow); }
+        
+        .activity-details {
+            flex-grow: 1;
+        }
+        .activity-message {
+            font-size: 0.9rem;
+        }
+        .activity-timestamp {
+            font-size: 0.75rem;
+            color: var(--text-tertiary);
+        }
+
+        /* Pagination Styles */
+        .pagination-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 0;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        .pagination-controls button, .pagination-controls span {
+            margin: 0 4px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background-color: var(--bg-gray);
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .pagination-controls button:hover {
+            background-color: var(--highlight);
+            color: var(--text-primary);
+        }
+        .pagination-controls button:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+        .pagination-controls span.active {
+            background-color: var(--accent-yellow);
+            color: var(--bg-dark);
+            font-weight: 700;
+            border-color: var(--accent-yellow);
+        }
+        .no-results-row td {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+        
+        /* Primary Button Style */
+        .btn-primary {
+             padding: 10px 18px;
+             border: none;
+             border-radius: 8px;
+             background: var(--accent-yellow);
+             color: #000;
+             font-weight: 600;
+             cursor: pointer;
+             transition: background-color .2s;
+             display: flex;
+             align-items: center;
+             justify-content: center;
+        }
+         .btn-primary:hover {
+            background-color: #e0b00a;
+         }
+
+        /* --- Overhauled Crypto Page Styles --- */
+        .address-cell { display: flex; align-items: center; gap: 8px; }
+        .address-text { 
+            font-family: monospace; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; max-width: 150px;
+        }
+        .btn-icon {
+            background: none; border: none; color: var(--text-secondary); cursor: pointer;
+            transition: color 0.2s; padding: 2px 4px;
+        }
+        .btn-icon:hover { color: var(--accent-yellow); }
+        .asset-cell { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+        .asset-logo { width: 24px; height: 24px; background-color: var(--bg-gray); border-radius: 50%;}
+        #client-address-form-group { display: none; }
+        
+        /* Crypto Page Tabs */
+        .crypto-tab {
+            padding: 0.75rem 1.5rem; border-bottom: 2px solid transparent; color: var(--text-secondary);
+            font-weight: 600; transition: all 0.2s ease; white-space: nowrap;
+        }
+        .crypto-tab:hover { color: var(--text-primary); }
+        .crypto-tab.active { color: var(--accent-yellow); border-bottom-color: var(--accent-yellow); }
+        .crypto-tab-pane { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0)} }
+        
+        /* Expandable Table Row Styles */
+        .client-row td { cursor: pointer; }
+        .expand-icon { transition: transform 0.3s ease; }
+        .client-row.expanded .expand-icon { transform: rotate(90deg); }
+        .sub-table-row { display: none; }
+        .sub-table-row.show { display: table-row; }
+        .sub-table-container {
+            padding: 16px 24px 16px 48px; /* Indent the sub-table */
+            background-color: var(--bg-dark);
+            border-radius: 8px;
+        }
+        .sub-table-row > td { border-bottom: 1px solid var(--border); }
+        .client-row.expanded + .sub-table-row > td {
+            padding-top: 0;
+            padding-bottom: 1rem;
+        }
+        
+        #qr-code-container { display: flex; justify-content: center; align-items: center; background: #fff; padding: 20px; border-radius: 8px; }
+        .audit-entry {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 14px;
+        }
+        .audit-entry:last-child { border-bottom: none; }
+        .audit-entry p { margin: 0; color: var(--text-primary); }
+        .audit-entry span { font-size: 12px; color: var(--text-secondary); }
+
+    </style>
+</head>
+
+<body>
+    <!-- Notification Container: Used for showing success/error messages to the admin -->
+    <div id="notification-toast" class="notification-toast"></div>
+
+    <div class="flex h-screen">
+        <!-- =================================================================
+        SIDEBAR NAVIGATION
+        This section contains the main navigation for the admin panel.
+        ================================================================== -->
+        <aside class="sidebar">
+            <div>
+                <!-- Sidebar Header: Contains the application logo and name -->
+                <div class="sidebar-header">
+                    <span class="sidebar-logo" id="sidebar-logo-initials">CIQ</span>
+                    <h1 class="sidebar-title" id="sidebar-app-name">Admin Panel</h1>
+                </div>
+                <!-- Main Navigation Links -->
+                <nav class="sidebar-nav">
+                    <a href="#" class="active" data-target="analytics-section"><i class="fas fa-chart-line"></i> Dashboard</a>
+                    <a href="#" data-target="user-management-section"><i class="fas fa-users"></i> User Management</a>
+                    <a href="#" data-target="balances-section"><i class="fas fa-wallet"></i> Balances</a>
+                    <a href="#" data-target="transactions-section"><i class="fas fa-exchange-alt"></i> Transactions</a>
+                    <a href="#" data-target="cards-section"><i class="fas fa-credit-card"></i> Card Management</a>
+                    <a href="#" data-target="crypto-addresses-section"><i class="fab fa-bitcoin"></i> Crypto Addresses</a>
+                    <a href="#" data-target="settings-section"><i class="fas fa-cogs"></i> Platform Settings</a>
+                    <a href="#" data-target="audit-log-section"><i class="fas fa-history"></i> Audit Log</a>
+                    <a href="#" data-target="notifications-section"><i class="fas fa-bell"></i> Notifications</a>
+                </nav>
+            </div>
+            <!-- Sidebar Footer: Contains the logout button -->
+            <div class="sidebar-footer">
+                <a href="#"><i class="fas fa-sign-out-alt"></i> Logout</a>
+            </div>
+        </aside>
+
+        <!-- =================================================================
+        MAIN PANEL
+        This is the main content area that changes based on sidebar navigation.
+        ================================================================== -->
+        <main class="main-panel">
+             <!-- Header: Stays at the top, contains title, search, and admin profile -->
+            <header class="main-header">
+                <h2 id="main-header-title" class="main-header-title">Dashboard</h2>
+                <div class="main-header-actions">
+                    <div class="search-bar">
+                        <i class="fas fa-search"></i>
+                        <input type="text" placeholder="Search anything...">
+                    </div>
+                    <div class="notification-bell">
+                        <i class="fas fa-bell"></i>
+                        <div class="dot"></div>
+                    </div>
+                    <div class="admin-profile">
+                        <img src="https://placehold.co/100x100/1e1e26/f0f0f5?text=A" alt="Admin Avatar">
+                        <div>
+                            <div class="admin-profile-name">Admin User</div>
+                            <div class="admin-profile-role">Super Administrator</div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            
+            <div class="main-content">
+                <!-- ================== DASHBOARD / ANALYTICS SECTION ================== -->
+                <div id="analytics-section" class="admin-section">
+                    <!-- Key Metric Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                        <div class="dashboard-card">
+                            <div class="text-sm text-text-secondary">Total Users</div>
+                            <div class="text-3xl font-bold" id="analytics-total-users">0</div>
+                        </div>
+                        <div class="dashboard-card">
+                            <div class="text-sm text-text-secondary">Clients Online</div>
+                            <div class="text-3xl font-bold" id="analytics-active-sessions">0</div>
+                        </div>
+                        <div class="dashboard-card">
+                            <div class="text-sm text-text-secondary">Total Transactions</div>
+                            <div class="text-3xl font-bold" id="analytics-total-transactions">0</div>
+                        </div>
+                         <div class="dashboard-card">
+                            <div class="text-sm text-text-secondary">Pending KYC</div>
+                            <div class="text-3xl font-bold" id="analytics-pending-kyc">0</div>
+                        </div>
+                    </div>
+                    <!-- Activity Feeds -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 dashboard-card">
+                             <h3 class="text-lg font-semibold mb-4">Recent Activity</h3>
+                             <div class="activity-feed" id="activity-feed-container"></div>
+                        </div>
+                        <div class="dashboard-card">
+                            <h3 class="text-lg font-semibold mb-4">Online Clients</h3>
+                            <div class="activity-feed" id="online-clients-container"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================== USER MANAGEMENT SECTION ================== -->
+                <div id="user-management-section" class="admin-section hidden">
+                     <!-- Create New User Form -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Create New User</h3>
+                        <form id="create-user-form">
+                            <div class="form-row">
+                                <div class="form-group"><label for="new-user-name" class="form-label">Full Name</label><input type="text" id="new-user-name" class="form-input" placeholder="e.g., Jane Smith" required /></div>
+                                <div class="form-group"><label for="new-user-email" class="form-label">Email</label><input type="email" id="new-user-email" class="form-input" placeholder="e.g., jane@example.com" required /></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label for="new-user-password" class="form-label">Password</label><input type="password" id="new-user-password" class="form-input" placeholder="••••••••" required /></div>
+                                <div class="form-group"><label for="new-user-role" class="form-label">Role</label><select id="new-user-role" class="form-select"><option value="user">User</option><option value="admin">Admin</option></select></div>
+                            </div>
+                            <button type="submit" class="btn-submit-card">Create User</button>
+                        </form>
+                    </div>
+                    <!-- Manage Existing Users Table and Actions -->
+                    <div>
+                        <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                            <h3 class="admin-section-header mb-0">Manage Users</h3>
+                            <div class="flex items-center gap-2">
+                                <input type="search" id="user-search-input" class="form-input !w-auto" placeholder="Search users...">
+                                <select id="user-kyc-filter" class="form-select !w-auto"><option value="all">All KYC</option><option value="Verified">Verified</option><option value="Pending">Pending</option><option value="Not Submitted">Not Submitted</option></select>
+                            </div>
+                            <div class="flex gap-2">
+                                <label for="user-csv-upload" class="btn-submit-card btn-secondary !mt-0 text-sm !px-4 !py-2 cursor-pointer">Import CSV</label>
+                                <input type="file" id="user-csv-upload" class="hidden" accept=".csv">
+                                <button id="download-users-csv" class="btn-submit-card !mt-0 text-sm !px-4 !py-2">Export CSV</button>
+                            </div>
+                        </div>
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>KYC Status</th>
+                                        <th>Account Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="user-list-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================== BALANCES MANAGEMENT SECTION ================== -->
+                <div id="balances-section" class="admin-section hidden">
+                     <!-- Manage Crypto Balances Form -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Manage Crypto Balances</h3>
+                        <div class="form-group">
+                            <label for="crypto-user-search" class="form-label">Select User (Search by name or email)</label>
+                            <div class="relative">
+                                <input type="search" id="crypto-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off">
+                                <div id="crypto-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                <input type="hidden" id="crypto-user-id">
+                            </div>
+                        </div>
+                        <fieldset id="crypto-balance-fieldset" disabled>
+                            <form id="crypto-balance-form">
+                                <div class="form-row">
+                                    <div class="form-group"><label for="crypto-asset-select" class="form-label">Asset</label><select id="crypto-asset-select" class="form-select"></select></div>
+                                    <div class="form-group"><label for="crypto-balance-amount" class="form-label">Amount</label><input type="number" step="any" id="crypto-balance-amount" class="form-input" placeholder="e.g., 0.5" required /></div>
+                                    <div class="form-group"><label for="crypto-balance-unit" class="form-label">Unit</label><select id="crypto-balance-unit" class="form-select"><option value="crypto">Crypto</option><option value="usd">USD</option></select></div>
+                                </div>
+                                <button type="submit" class="btn-submit-card">Set Balance</button>
+                            </form>
+                        </fieldset>
+                    </div>
+                     <!-- Manage Card Balances Form -->
+                    <div>
+                        <h3 class="admin-section-header">Manage Card Balances</h3>
+                        <div class="form-group">
+                            <label for="card-balance-user-search" class="form-label">Select User (Search by name or email)</label>
+                            <div class="relative">
+                                <input type="search" id="card-balance-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off">
+                                <div id="card-balance-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                <input type="hidden" id="card-balance-user-id">
+                            </div>
+                        </div>
+                        <fieldset id="card-balance-fieldset" disabled>
+                            <form id="card-balance-form">
+                                <div class="form-row">
+                                    <div class="form-group"><label for="card-select" class="form-label">Card</label><select id="card-select" class="form-select"></select></div>
+                                    <div class="form-group"><label for="card-balance-amount" class="form-label">Balance (USD)</label><input type="number" step="any" id="card-balance-amount" class="form-input" placeholder="e.g., 1000.00" required /></div>
+                                </div>
+                                <button type="submit" class="btn-submit-card">Set Card Balance</button>
+                            </form>
+                        </fieldset>
+                    </div>
+                </div>
+
+                 <!-- ================== TRANSACTIONS SECTION ================== -->
+                <div id="transactions-section" class="admin-section hidden">
+                    <!-- Manually Add a Transaction -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Add Transaction</h3>
+                        <div class="form-group">
+                            <label for="tx-user-search" class="form-label">Select User (Search by name or email)</label>
+                            <div class="relative">
+                                <input type="search" id="tx-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off">
+                                <div id="tx-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                <input type="hidden" id="tx-user-id">
+                            </div>
+                        </div>
+                        <fieldset id="add-transaction-fieldset" disabled>
+                            <form id="add-transaction-form">
+                                <div class="form-row">
+                                    <div class="form-group"><label for="tx-asset" class="form-label">Asset</label><select id="tx-asset" class="form-select"></select></div>
+                                    <div class="form-group"><label for="tx-type" class="form-label">Type</label><select id="tx-type" class="form-select"><option>Deposit</option><option>Withdrawal</option><option>Trade</option></select></div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group"><label for="tx-amount" class="form-label">Amount</label><input type="text" id="tx-amount" class="form-input" placeholder="+0.5 BTC" required /></div>
+                                    <div class="form-group"><label for="tx-fee" class="form-label">Fee</label><input type="text" id="tx-fee" class="form-input" placeholder="0.0001 BTC" required /></div>
+                                    <div class="form-group"><label for="tx-status" class="form-label">Status</label><select id="tx-status" class="form-select"><option>Completed</option><option>Pending</option><option>Failed</option></select></div>
+                                </div>
+                                <button type="submit" class="btn-submit-card">Add Transaction</button>
+                            </form>
+                        </fieldset>
+                    </div>
+                    <!-- Manage Withdrawals Table -->
+                    <div>
+                         <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                            <h3 class="admin-section-header mb-0">Manage Withdrawals</h3>
+                            <div class="flex items-center gap-2">
+                                <input type="search" id="withdrawal-user-search" class="form-input !w-auto" placeholder="Search by user...">
+                                <input type="search" id="withdrawal-asset-search" class="form-input !w-auto" placeholder="Search by asset...">
+                                <select id="withdrawal-status-filter" class="form-select !w-auto"><option value="all">All Statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Blocked">Blocked</option></select>
+                            </div>
+                             <!-- NEW FEATURE: Export Transactions to CSV -->
+                            <button id="download-tx-csv" class="btn-submit-card !mt-0 text-sm !px-4 !py-2">Export CSV</button>
+                        </div>
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>ID</th><th>User</th><th>Asset</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody id="withdrawal-list-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================== CARD MANAGEMENT SECTION ================== -->
+                <div id="cards-section" class="admin-section hidden">
+                    <!-- Direct Card Assignment Form -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Direct Card Assignment</h3>
+                        <form id="direct-assign-card-form">
+                            <div class="form-group">
+                                <label for="assign-direct-user-search" class="form-label">User</label>
+                                <div class="relative">
+                                    <input type="search" id="assign-direct-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off" required>
+                                    <div id="assign-direct-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                    <input type="hidden" id="assign-direct-user-id">
+                                </div>
+                            </div>
+                            <fieldset id="direct-assign-card-fieldset" disabled>
+                                <div class="form-row"><div class="form-group"><label for="assign-direct-name" class="form-label">Cardholder Name</label><input type="text" id="assign-direct-name" class="form-input" placeholder="e.g., John Doe" required /></div></div>
+                                <div class="form-group"><label for="assign-direct-number" class="form-label">Card Number</label><input type="text" id="assign-direct-number" class="form-input" placeholder="16-digit card number" required maxlength="16" /></div>
+                                <div class="form-row">
+                                    <div class="form-group"><label for="assign-direct-expiry" class="form-label">Expiry Date (MM/YY)</label><input type="text" id="assign-direct-expiry" class="form-input" placeholder="MM/YY" required /></div>
+                                    <div class="form-group"><label for="assign-direct-cvv" class="form-label">CVV</label><input type="text" id="assign-direct-cvv" class="form-input" placeholder="123" required maxlength="3" /></div>
+                                    <div class="form-group"><label for="assign-direct-type" class="form-label">Card Type</label><select id="assign-direct-type" class="form-select" required><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="premium">Premium</option></select></div>
+                                </div>
+                                <button type="submit" class="btn-submit-card">Assign Card</button>
+                            </fieldset>
+                        </form>
+                    </div>
+                     <!-- Card Requests Table -->
+                    <div class="mb-8">
+                         <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                            <h3 class="admin-section-header mb-0">Card Requests</h3>
+                            <div class="flex items-center gap-2">
+                                <input type="search" id="card-request-user-search" class="form-input !w-auto" placeholder="Search by user...">
+                                <select id="card-request-type-filter" class="form-select !w-auto"><option value="all">All Types</option><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="premium">Premium</option></select>
+                                <select id="card-request-status-filter" class="form-select !w-auto"><option value="all">All Statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option></select>
+                            </div>
+                        </div>
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>User</th><th>Card Type</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody id="card-requests-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Client UI Display Settings -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Display Settings</h3>
+                        <div class="form-group"><div class="toggle-switch-container"><label for="enable-stacked-view-toggle" class="form-label mb-0">Enable Stacked View</label><label class="toggle-switch"><input type="checkbox" id="enable-stacked-view-toggle" checked><span class="toggle-slider"></span></label></div></div>
+                        <div class="form-group" id="stacked-view-options"><label for="stacked-card-count" class="form-label">Number of Cards in Stack</label><select id="stacked-card-count" class="form-select"><option value="all">All</option><option value="2">2</option><option value="3">3</option></select><div id="stacked-card-selector-group" class="mt-4 hidden"><label class="form-label">Select Cards for Stack</label><div id="stacked-card-checkboxes"></div></div></div>
+                        <hr class="border-gray-700 my-4">
+                        <div class="form-group"><div class="toggle-switch-container"><label for="lock-card-requests-toggle" class="form-label mb-0">Lock Card Requests</label><label class="toggle-switch"><input type="checkbox" id="lock-card-requests-toggle"><span class="toggle-slider"></span></label></div></div>
+                        <div class="form-group hidden" id="lock-reason-group"><label for="lock-reason-select" class="form-label">Reason for Locking Card Requests</label><select id="lock-reason-select" class="form-select"><option value="kyc">Complete KYC first</option><option value="submitted">Card Request already submitted</option><option value="blocked">Blocked or restricted from applying</option><option value="review">Account under review</option><option value="custom">Custom message</option></select></div>
+                        <div class="form-group hidden" id="custom-lock-message-group"><label for="custom-lock-message" class="form-label">Custom Message</label><textarea id="custom-lock-message" class="form-textarea" rows="3" placeholder="Enter custom message for users..."></textarea></div>
+                    </div>
+
+                    <!-- Manage All Cards Table -->
+                    <div>
+                         <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                            <h3 class="admin-section-header mb-0">Manage Cards</h3>
+                            <div class="flex items-center gap-2">
+                                <input type="search" id="manage-cards-user-search" class="form-input !w-auto" placeholder="Search by user or card...">
+                                <select id="manage-cards-type-filter" class="form-select !w-auto"><option value="all">All Types</option><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="premium">Premium</option></select>
+                                <select id="manage-cards-status-filter" class="form-select !w-auto"><option value="all">All Statuses</option><option value="active">Active</option><option value="frozen">Frozen</option></select>
+                            </div>
+                        </div>
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>User</th><th>Card Number</th><th>PIN</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody id="card-management-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================== CRYPTO ADDRESSES SECTION (OVERHAULED) ================== -->
+                <div id="crypto-addresses-section" class="admin-section hidden">
+                    <!-- Header -->
+                    <div class="flex justify-between items-start mb-6 flex-wrap gap-4">
+                        <div>
+                            <h3 class="admin-section-header !p-0 !m-0 !border-0">Crypto Address Management</h3>
+                            <p class="text-sm text-text-secondary mt-1">Assign and manage deposit addresses for the global pool or specific clients.</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button class="btn-primary" id="add-new-address-btn"><i class="fas fa-plus mr-2"></i> Add New Address</button>
+                            <button class="btn-primary btn-secondary" id="bulk-upload-btn"><i class="fas fa-upload mr-2"></i> Bulk Upload</button>
+                        </div>
+                    </div>
+
+                    <!-- Tab Navigation -->
+                    <div class="border-b border-border">
+                        <nav class="flex -mb-px" id="crypto-tabs">
+                            <a href="#" class="crypto-tab active" data-target="global-addresses-view">Global Pool</a>
+                            <a href="#" class="crypto-tab" data-target="client-assignments-view">Client Assignments</a>
+                        </nav>
+                    </div>
+
+                    <!-- Tab Content -->
+                    <div id="crypto-tab-content" class="mt-6">
+                        <!-- Global Addresses View -->
+                        <div id="global-addresses-view" class="crypto-tab-pane">
+                            <div class="flex justify-end items-center mb-4">
+                                <div class="form-group min-w-[300px] mb-0">
+                                    <input type="text" id="global-search-input" class="form-input" placeholder="Search by asset name or ticker...">
+                                </div>
+                            </div>
+                            <div class="admin-table-container">
+                                <table class="admin-table !min-w-[800px]">
+                                    <thead>
+                                        <tr>
+                                            <th>Asset</th><th>Address 1</th><th>Address 2</th><th>Address 3</th><th>Status</th><th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="global-addresses-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="pagination-container" id="global-pagination-container"></div>
+                        </div>
+
+                        <!-- Client Assignments View -->
+                        <div id="client-assignments-view" class="crypto-tab-pane hidden">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                                <div class="form-group mb-0 md:col-span-1"><input type="text" id="client-search-input" class="form-input" placeholder="Search by client name/email..."></div>
+                                <div class="form-group mb-0"><select id="asset-filter-select" class="form-select"></select></div>
+                                <div class="form-group mb-0">
+                                    <select id="status-filter-select" class="form-select">
+                                        <option value="">All Statuses</option><option value="Active">Active</option><option value="Deprecated">Deprecated</option><option value="Blacklisted">Blacklisted</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="admin-table-container">
+                                <table class="admin-table !min-w-[800px]">
+                                    <thead>
+                                        <tr>
+                                            <th class="w-8"></th><th>Client</th><th>Assigned Assets</th><th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="client-assignments-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="pagination-container" id="client-pagination-container"></div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- ================== PLATFORM SETTINGS SECTION ================== -->
+                <div id="settings-section" class="admin-section hidden">
+                    <!-- Platform Design Customization -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Platform Design</h3>
+                        <form id="platform-design-form">
+                            <div class="form-row">
+                                <div class="form-group"><label for="app-name" class="form-label">App Name</label><input type="text" id="app-name" class="form-input" /></div>
+                                <div class="form-group"><label for="logo-initials" class="form-label">Logo Initials</label><input type="text" id="logo-initials" class="form-input" maxlength="3" /></div>
+                                <div class="form-group"><label for="font-family" class="form-label">Font Family</label><select id="font-family" class="form-select"><option value="'Inter', sans-serif">Inter</option><option value="'Roboto', sans-serif">Roboto</option><option value="'Poppins', sans-serif">Poppins</option><option value="'Lato', sans-serif">Lato</option></select></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label for="logo-color" class="form-label">Primary/Accent</label><input type="color" id="logo-color" class="form-input" /></div>
+                                <div class="form-group"><label for="bg-color" class="form-label">Background</label><input type="color" id="bg-color" class="form-input" /></div>
+                                <div class="form-group"><label for="card-color" class="form-label">Card/Surface</label><input type="color" id="card-color" class="form-input" /></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label for="font-color" class="form-label">Primary Text</label><input type="color" id="font-color" class="form-input" /></div>
+                                <div class="form-group"><label for="text-secondary-color" class="form-label">Secondary Text</label><input type="color" id="text-secondary-color" class="form-input" /></div>
+                                <div class="form-group"><label for="btn-color" class="form-label">Button Color</label><input type="color" id="btn-color" class="form-input" /></div>
+                            </div>
+                            <div class="flex gap-4"><button type="submit" class="btn-submit-card flex-1">Save Design</button><button type="button" id="reset-design-btn" class="btn-submit-card btn-secondary flex-1">Reset to Default</button></div>
+                        </form>
+                    </div>
+                     <!-- Digital Card Customization -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Card Customization</h3>
+                        <form id="card-customization-form">
+                            <div class="form-row"><div class="form-group"><label for="card-brand-name" class="form-label">Card Brand Name</label><input type="text" id="card-brand-name" class="form-input" /></div></div>
+                            <div id="card-type-settings"></div>
+                            <button type="submit" class="btn-submit-card">Save Card Settings</button>
+                        </form>
+                    </div>
+                    <!-- NEW FEATURE: Fee Management Section -->
+                    <div class="mb-8">
+                        <h3 class="admin-section-header">Fee Management</h3>
+                        <form id="fee-management-form">
+                            <div class="form-group">
+                                <label for="fee-user-search" class="form-label">Select User (Search by name or email)</label>
+                                <div class="relative">
+                                    <input type="search" id="fee-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off">
+                                    <div id="fee-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                    <input type="hidden" id="fee-user-id">
+                                </div>
+                            </div>
+                            <fieldset id="fee-management-fieldset" disabled>
+                                <div class="form-row">
+                                    <div class="form-group"><label for="fee-tx-type" class="form-label">Transaction Type</label><select id="fee-tx-type" class="form-select"><option value="conversion">Conversion</option><option value="withdrawal">Withdrawal</option></select></div>
+                                    <div class="form-group"><label for="fee-type" class="form-label">Fee Type</label><select id="fee-type" class="form-select"><option value="percentage">Percentage (%)</option><option value="fixed">Fixed ($)</option></select></div>
+                                    <div class="form-group"><label for="fee-value" class="form-label">Fee Value</label><input type="number" step="0.01" id="fee-value" class="form-input" placeholder="e.g., 1.5" required></div>
+                                </div>
+                                <button type="submit" class="btn-submit-card">Set Fee</button>
+                            </fieldset>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ================== AUDIT LOG SECTION ================== -->
+                <div id="audit-log-section" class="admin-section hidden">
+                    <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                        <h3 class="admin-section-header mb-0">Audit Log</h3>
+                        <div class="flex items-center gap-2"><input type="search" id="audit-log-search" class="form-input !w-auto" placeholder="Search by admin or action..."></div>
+                    </div>
+                    <div class="admin-table-container" style="max-height: 400px; overflow-y: auto;">
+                        <table class="admin-table">
+                            <thead><tr><th>Timestamp</th><th>Admin</th><th>Action</th><th>Details</th></tr></thead>
+                            <tbody id="audit-log-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================== NOTIFICATIONS SECTION ================== -->
+                <div id="notifications-section" class="admin-section hidden">
+                    <h3 class="admin-section-header">Send Notification</h3>
+                    <form id="send-notification-form">
+                        <!-- NEW FEATURE: Broadcast Toggle -->
+                        <div class="form-group">
+                            <div class="toggle-switch-container">
+                                <label for="broadcast-toggle" class="form-label mb-0">Send to all users (Broadcast)</label>
+                                <label class="toggle-switch"><input type="checkbox" id="broadcast-toggle"><span class="toggle-slider"></span></label>
+                            </div>
+                        </div>
+                        <div class="form-group" id="notification-user-select-group">
+                            <label for="notification-user-search" class="form-label">User</label>
+                            <div class="relative">
+                                <input type="search" id="notification-user-search" class="form-input" placeholder="Start typing to search for a user..." autocomplete="off">
+                                <div id="notification-user-results" class="absolute z-10 w-full bg-gray-800 border border-gray-700 rounded-md mt-1 hidden max-h-60 overflow-y-auto"></div>
+                                <input type="hidden" id="notification-user-id">
+                            </div>
+                        </div>
+                        <fieldset id="send-notification-fieldset">
+                            <div class="form-group"><label for="notification-message-input" class="form-label">Message</label><textarea id="notification-message-input" class="form-input" rows="3" required></textarea></div>
+                            <button type="submit" class="btn-submit-card">Send Notification</button>
+                        </fieldset>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+     <!-- =================================================================
+    MODALS
+    This section contains all pop-up modals used across the admin panel.
+    They are hidden by default and shown via JavaScript.
+    ================================================================== -->
+    <!-- Edit user details modals -->
+    <div class="modal" id="set-password-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Set Password for <span id="password-user-name"></span></h2><button class="modal-close-btn" data-modal-id="set-password-modal"><i class="fas fa-times"></i></button></div><form id="set-password-form"><div class="form-group"><label for="set-new-password" class="form-label">New Password</label><input type="password" id="set-new-password" class="form-input" placeholder="••••••••" required /></div><button type="submit" class="btn-submit-card">Save New Password</button></form></div></div>
+    <div class="modal" id="view-password-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">View Password for <span id="view-password-user-name"></span></h2><button class="modal-close-btn" data-modal-id="view-password-modal"><i class="fas fa-times"></i></button></div><div class="form-group"><label class="form-label">User's Current Password</label><div class="relative"><input type="password" id="view-password-input" class="form-input" readonly /><button id="reveal-password-btn" class="absolute top-1/2 right-3 -translate-y-1/2 text-text-secondary hover:text-text-primary"><i class="fas fa-eye"></i></button></div></div></div></div>
+    <div class="modal" id="edit-name-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Edit Name for <span id="edit-name-user-name"></span></h2><button class="modal-close-btn" data-modal-id="edit-name-modal"><i class="fas fa-times"></i></button></div><form id="edit-name-form"><div class="form-group"><label for="edit-user-name" class="form-label">New Name</label><input type="text" id="edit-user-name" class="form-input" required /></div><button type="submit" class="btn-submit-card">Save Name</button></form></div></div>
+    <div class="modal" id="edit-email-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Edit Email for <span id="edit-email-user-email"></span></h2><button class="modal-close-btn" data-modal-id="edit-email-modal"><i class="fas fa-times"></i></button></div><form id="edit-email-form"><div class="form-group"><label for="edit-user-email" class="form-label">New Email</label><input type="email" id="edit-user-email" class="form-input" required /></div><button type="submit" class="btn-submit-card">Save Email</button></form></div></div>
+    
+    <!-- Card management modals -->
+    <div class="modal" id="assign-card-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="assign-card-modal-title">Assign Card</h2><button class="modal-close-btn" data-modal-id="assign-card-modal"><i class="fas fa-times"></i></button></div><form id="assign-card-form"><input type="hidden" id="assign-card-id"><input type="hidden" id="assign-card-request-id"><div class="form-group"><label for="assign-card-user" class="form-label">User</label><select id="assign-card-user" class="form-select" required></select></div><div class="form-group"><label for="assign-card-type" class="form-label">Card Type</label><select id="assign-card-type" class="form-select" required><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="premium">Premium</option></select></div><div class="form-group"><label for="assign-card-number" class="form-label">Card Number</label><input type="text" id="assign-card-number" class="form-input" placeholder="Enter 16-digit card number" required maxlength="16" /></div><button type="submit" class="btn-submit-card">Save Card</button></form></div></div>
+    <div class="modal" id="set-pin-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Set PIN for Card <span id="pin-card-number"></span></h2><button class="modal-close-btn" data-modal-id="set-pin-modal"><i class="fas fa-times"></i></button></div><form id="set-pin-form"><input type="hidden" id="set-pin-card-id"><div class="form-group"><label for="new-pin" class="form-label">New PIN (4 digits)</label><input type="password" id="new-pin" class="form-input" placeholder="••••" required maxlength="4" pattern="\d{4}" /></div><button type="submit" class="btn-submit-card">Set PIN</button></form></div></div>
+    <div class="modal" id="set-card-limits-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Set Card Limits</h2><button class="modal-close-btn" data-modal-id="set-card-limits-modal"><i class="fas fa-times"></i></button></div><form id="set-card-limits-form"><input type="hidden" id="set-limits-card-id"><div class="form-group"><label for="limit-daily" class="form-label">Daily Limit</label><input type="number" id="limit-daily" class="form-input" required></div><div class="form-group"><label for="limit-monthly" class="form-label">Monthly Limit</label><input type="number" id="limit-monthly" class="form-input" required></div><div class="form-group"><label for="limit-contactless" class="form-label">Contactless Limit</label><input type="number" id="limit-contactless" class="form-input" required></div><button type="submit" class="btn-submit-card">Save Limits</button></form></div></div>
+
+    <!-- KYC Details Modal (with new approval/rejection features) -->
+    <div class="modal" id="kyc-details-modal"><div class="modal-content modal-xl"><div class="modal-header"><h2 class="modal-title">KYC Details for <span id="kyc-user-name"></span></h2><button class="modal-close-btn" data-modal-id="kyc-details-modal"><i class="fas fa-times"></i></button></div><div id="kyc-details-content" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div><div id="kyc-actions" class="mt-6 hidden"><div id="kyc-rejection-reason-group" class="hidden mb-4"><label for="kyc-rejection-reason" class="form-label">Reason for Rejection</label><textarea id="kyc-rejection-reason" class="form-textarea" rows="3" placeholder="Provide a clear reason for the user..."></textarea></div><div class="flex gap-4"><button id="kyc-approve-btn" class="btn-submit-card flex-1">Approve</button><button id="kyc-reject-btn" class="btn-submit-card btn-secondary flex-1" style="background:var(--accent-red)">Reject</button></div></div></div></div>
+
+    <!-- Crypto Address Modals -->
+    <div class="modal" id="address-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Assign New Addresses</h2><button class="modal-close-btn" data-modal-id="address-modal">&times;</button></div><form id="assign-address-form"><div class="form-group"><label class="form-label" for="assign-mode-select">Mode</label><select class="form-select" id="assign-mode-select"><option value="universal">Universal (Global Pool)</option><option value="client">Client-Specific</option></select></div><div class="form-group" id="client-address-form-group"><label class="form-label" for="assign-client-input">Select Client</label><input type="text" class="form-input" id="assign-client-input" placeholder="e.g., John Smith (john.smith@example.com)"></div><div class="form-group"><label class="form-label" for="assign-asset-select">Asset</label><select class="form-select" id="assign-asset-select"></select></div><div class="form-group"><label class="form-label" for="assign-address-1">Address 1</label><input type="text" class="form-input" id="assign-address-1" required></div><div class="form-group"><label class="form-label" for="assign-address-2">Address 2</label><input type="text" class="form-input" id="assign-address-2"></div><div class="form-group"><label class="form-label" for="assign-address-3">Address 3</label><input type="text" class="form-input" id="assign-address-3"></div><button type="submit" class="btn-submit-card">Save Addresses</button></form></div></div>
+    <div class="modal" id="edit-address-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Edit Addresses for <span id="edit-asset-name"></span></h2><button class="modal-close-btn" data-modal-id="edit-address-modal">&times;</button></div><form id="edit-address-form"><input type="hidden" id="edit-item-id"><input type="hidden" id="edit-item-type"><p class="page-subtitle -mt-4 mb-4" id="edit-client-name"></p><div class="form-group"><label class="form-label" for="edit-address-1">Address 1</label><input type="text" class="form-input" id="edit-address-1" required></div><div class="form-group"><label class="form-label" for="edit-address-2">Address 2</label><input type="text" class="form-input" id="edit-address-2"></div><div class="form-group"><label class="form-label" for="edit-address-3">Address 3</label><input type="text" class="form-input" id="edit-address-3"></div><button type="submit" class="btn-submit-card">Update Addresses</button></form></div></div>
+    <div class="modal" id="qr-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Address QR Code</h2><button class="modal-close-btn" data-modal-id="qr-modal">&times;</button></div><div id="qr-code-container"></div><p id="qr-address-text" class="text-secondary text-center mt-4 break-all"></p></div></div>
+    <div class="modal" id="audit-modal"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">Audit Trail for <span id="audit-client-name"></span></h2><button class="modal-close-btn" data-modal-id="audit-modal">&times;</button></div><div id="audit-trail-content"><div class="audit-entry"><p>Admin <strong>John Doe</strong> updated <strong>Jane Doe’s BTC</strong> addresses.</p><span>2025-09-03 18:21 UTC</span></div><div class="audit-entry"><p>Old addresses (bc1..., bc1..., bc1...) marked as <strong>Deprecated</strong>.</p><span>2025-09-03 18:21 UTC</span></div><div class="audit-entry"><p>New addresses (bc1..., bc1..., bc1...) assigned and set to <strong>Active</strong>.</p><span>2025-09-03 18:21 UTC</span></div></div></div></div>
+    
+    <script>
+        /* =================================================================
+        DATA STORE & MOCK DATABASE
+        In a real application, this data would come from a server API.
+        For this prototype, it's stored in-memory as JavaScript objects.
+        ================================================================== */
+        // Mock data for various cryptocurrencies
+        let cryptoData = [
+            { id: 'bitcoin', asset: 'Bitcoin', ticker: 'BTC', price: 65000 }, { id: 'ethereum', asset: 'Ethereum', ticker: 'ETH', price: 3500 }, { id: 'binancecoin', asset: 'BNB', ticker: 'BNB', price: 600 }, { id: 'solana', asset: 'Solana', ticker: 'SOL', price: 150 }, { id: 'cardano', asset: 'Cardano', ticker: 'ADA', price: 0.45 }, { id: 'tron', asset: 'Tron', ticker: 'TRX', price: 0.12 }, { id: 'tether', asset: 'USDT', ticker: 'USDT', price: 1 }, { id: 'ripple', asset: 'XRP', ticker: 'XRP', price: 0.5 }, { id: 'dogecoin', asset: 'Dogecoin', ticker: 'DOGE', price: 0.15 }, { id: 'litecoin', asset: 'Litecoin', ticker: 'LTC', price: 85 }, { id: 'sui', asset: 'Sui', ticker: 'SUI', price: 1.1 }, { id: 'pengu-coin', asset: 'Pengu', ticker: 'PENGU', price: 0.01 }, { id: 'zbcn-token', asset: 'ZBCN', ticker: 'ZBCN', price: 0.05 }, { id: 'casper-network', asset: 'Casper', ticker: 'CSPR', price: 0.04 }, { id: 'pepe', asset: 'Pepe', ticker: 'PEPE', price: 0.00001 }, { id: 'bonk', asset: 'Bonk', ticker: 'BONK', price: 0.00003 }, { id: 'swiftcoin', asset: 'SwiftCoin', ticker: 'SWIFT', price: 1.5 }, { id: 'quant-network', asset: 'Quant', ticker: 'QNT', price: 90 }, { id: 'lcx', asset: 'LCX', ticker: 'LCX', price: 0.3 }, { id: 'shiba-inu', asset: 'Shiba Inu', ticker: 'SHIB', price: 0.000025 }, { id: 'chainlink', asset: 'Chainlink', ticker: 'LINK', price: 18 }, { id: 'link-api', asset: 'Link API', ticker: 'LINKAPI', price: 0.75 }
+        ];
+        
+        // Mock data for transactions
+        let transactionData = [
+            { id:'#TXN891234', userId: 'user-2', asset:'Bitcoin',type:'Deposit',amount:'+0.5 BTC',fee:'0.0001 BTC',status:'Completed', date: new Date('2025-07-25T10:00:00Z') }, { id:'#TXN891233', userId: 'user-2', asset:'Ethereum',type:'Trade',amount:'+0.2 ETH',fee:'0.002 ETH',status:'Completed', date: new Date('2025-07-24T15:30:00Z') }, { id:'#TXN891232', userId: 'user-1', asset:'Solana',type:'Withdrawal',amount:'-2 SOL',fee:'0.001 SOL',status:'Pending', date: new Date('2025-07-23T09:00:00Z') },
+        ];
+
+        // Mock data for users. Includes new `status` property.
+        let users = [
+            { id: 'user-1', name: 'John Doe', email: 'john.doe@example.com', password: 'password123', role: 'admin', status: 'active', otp: '123456', kycStatus: 'Verified', balances: { bitcoin: 0.1, ethereum: 2.5 } },
+            { id: 'user-2', name: 'Jane Smith', email: 'jane.smith@example.com', password: 'password456', role: 'user', status: 'active', otp: '654321', kycStatus: 'Pending', balances: { solana: 10, cardano: 1000} },
+            { id: 'user-3', name: 'Sam Wilson', email: 'sam.wilson@example.com', password: 'password789', role: 'user', status: 'suspended', otp: '789012', kycStatus: 'Not Submitted', balances: {} },
+            { id: 'user-4', name: 'Peter Jones', email: 'peter.jones@example.com', password: 'passwordabc', role: 'user', status: 'active', otp: '112233', kycStatus: 'Verified', balances: {} },
+            { id: 'user-5', name: 'Mary Johnson', email: 'mary.j@example.com', password: 'passworddef', role: 'user', status: 'active', otp: '445566', kycStatus: 'Verified', balances: {} },
+            { id: 'user-6', name: 'Chris Lee', email: 'chris.lee@example.com', password: 'passwordghi', role: 'user', status: 'active', otp: '778899', kycStatus: 'Verified', balances: {} },
+
+        ];
+
+        // NEW FEATURE: Mock data for user-specific fees
+        let userFees = [
+            { userId: 'user-1', txType: 'conversion', feeType: 'percentage', value: 0.5 }, // 0.5% conversion fee for John Doe
+            { userId: 'user-2', txType: 'withdrawal', feeType: 'fixed', value: 5.00 }, // $5 fixed withdrawal fee for Jane Smith
+        ];
+        
+        // Mock data for user cards
+        let cardData = [
+            { id: 'card-1', userId: 'user-1', type: 'platinum', cardholderName: 'John Doe', cardNumber: '5123456789012345', balance: 1500.00, status: 'active', pin: '1234', isFrozen: false, limits: { daily: 5000, monthly: 20000, contactless: 200 } }, { id: 'card-2', userId: 'user-2', type: 'gold', cardholderName: 'Jane Smith', cardNumber: '4123456789012345', balance: 2500.50, status: 'active', pin: '5678', isFrozen: false, limits: { daily: 2000, monthly: 10000, contactless: 100 } },
+        ];
+        
+        // Mock data for card requests from users
+        let cardRequestsData = [
+            { id: 'req-1', userId: 'user-2', cardType: 'premium', status: 'pending' }, { id: 'req-2', userId: 'user-3', cardType: 'gold', status: 'pending' },
+        ];
+
+        // Mock data for withdrawal requests
+        let withdrawalData = [
+            { id: 'wd-1', userId: 'user-1', asset: 'Bitcoin', amount: '0.05 BTC', status: 'Pending' }, { id: 'wd-2', userId: 'user-2', asset: 'Ethereum', amount: '1.2 ETH', status: 'Pending' },
+        ];
+
+        // Data stores for notifications, audit logs, and live activity
+        let notificationsData = [];
+        let auditLog = [];
+        let activityLog = [];
+
+        // Default platform settings (can be overridden by admin)
+        const defaultPlatformSettings = {
+            appName: 'Chain-IQ', logoInitials: 'CIQ', logoColor: '#ffd75a', bgColor: '#0a0a0f', fontColor: '#f0f0f5', textSecondaryColor: '#a0a0b0', btnColor: '#5a8cff', cardColor: '#121218', cardBrandName: 'Chain-IQ', fontFamily: "'Inter', sans-serif", cardTypes: { platinum: { name: 'Platinum', color1: '#333333', color2: '#111111' }, gold: { name: 'Gold', color1: '#FFBF00', color2: '#FFBF00' }, premium: { name: 'Premium', color1: '#1A237E', color2: '#5C6BC0' }, }
+        };
+        let platformSettings = JSON.parse(JSON.stringify(defaultPlatformSettings));
+        
+        // Settings related to how cards are displayed on the client UI
+        let displaySettings = {
+            enableStackedView: true, stackedCardCount: 'all', stackedCardIds: [], lockCardRequests: false, lockReason: 'kyc', customLockMessage: ''
+        };
+
+        // --- CRYPTO ADDRESSES DATA ---
+        const allAssets = [
+            'Bitcoin (BTC)', 'Ethereum (ETH)', 'BNB (BNB)', 'Solana (SOL)', 'Cardano (ADA)', 'Tron (TRX)',
+            'USDT (USDT)', 'XRP (XRP)', 'Dogecoin (DOGE)', 'Litecoin (LTC)', 'Sui (SUI)', 'Pengu (PENGU)',
+            'ZBCN (ZBCN)', 'Casper (CSPR)', 'Pepe (PEPE)', 'Bonk (BONK)', 'SwiftCoin (SWIFT)', 'Quant (QNT)',
+            'LCX (LCX)', 'Shiba Inu (SHIB)', 'Chainlink (LINK)', 'Link API (LINKAPI)'
+        ];
+
+        /* =================================================================
+        UTILITY & HELPER FUNCTIONS
+        Small, reusable functions for common tasks like showing notifications.
+        ================================================================== */
+        
+        /**
+         * Displays a temporary notification toast at the bottom-right of the screen.
+         * @param {string} title - The title of the notification.
+         * @param {string} message - The main message content.
+         * @param {string} [type='success'] - The type of notification ('success' or 'error').
+         */
+        function showNotification(title, message, type = 'success') {
+            const notificationEl = document.getElementById('notification-toast');
+            notificationEl.innerHTML = `<strong>${title}:</strong> ${message}`;
+            notificationEl.style.display = 'block';
+            notificationEl.style.backgroundColor = type === 'success' ? 'var(--accent-green)' : 'var(--accent-red)';
+            setTimeout(() => { notificationEl.style.display = 'none'; }, 3000);
+        }
+
+        /**
+         * Logs an action performed by an administrator to the audit log.
+         * @param {string} adminName - The name of the admin performing the action.
+         * @param {string} action - A short description of the action (e.g., 'Create User').
+         * @param {string} details - Specific details about the action (e.g., 'Created user john.doe@example.com').
+         */
+        function logAdminAction(adminName, action, details) {
+            auditLog.unshift({ timestamp: new Date(), admin: adminName, action: action, details: details });
+            renderAuditLog();
+        }
+        
+        /**
+         * Logs a user activity to the main activity feed.
+         * @param {string} type - The type of activity (e.g., 'login', 'password-change').
+         * @param {string} userId - The ID of the user who performed the activity.
+         * @param {string} details - A description of the activity.
+         */
+        function logActivity(type, userId, details) {
+            activityLog.unshift({ timestamp: new Date(), type: type, userId: userId, details: details, });
+            renderActivityFeed();
+        }
+        
+        /**
+         * Sets up event listeners for closing all modals.
+         */
+        function setupModals() {
+            document.querySelectorAll('.modal').forEach(modal => {
+                modal.addEventListener('click', (e) => {
+                    if (e.target.closest('.modal-close-btn') || e.target === modal) {
+                         modal.classList.remove('active');
+                    }
+                });
+            });
+             document.querySelectorAll('.modal-close-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    btn.closest('.modal').classList.remove('active');
+                });
+            });
+        }
+
+        /* =================================================================
+        ADMIN PANEL RENDER & LOGIC FUNCTIONS
+        These functions are responsible for populating the UI with data and handling admin actions.
+        ================================================================== */
+        let currentUserId = null; // A global variable to track the currently selected user for modal actions.
+
+        /**
+         * Renders the main dashboard analytics cards.
+         */
+        function renderAnalytics() {
+            document.getElementById('analytics-total-users').textContent = users.length;
+            document.getElementById('analytics-total-transactions').textContent = transactionData.length;
+            const onlineUsers = users.filter(u => u.isOnline).length;
+            document.getElementById('analytics-active-sessions').textContent = onlineUsers;
+            const pendingKyc = users.filter(u => u.kycStatus === 'Pending').length;
+             document.getElementById('analytics-pending-kyc').textContent = pendingKyc;
+        }
+
+        /**
+         * Renders the audit log table based on the auditLog data array.
+         */
+        function renderAuditLog() {
+            const tbody = document.getElementById('audit-log-tbody');
+            if(!tbody) return;
+            const searchQuery = document.getElementById('audit-log-search').value.toLowerCase();
+
+            const filteredLogs = auditLog.filter(log => {
+                const searchString = `${log.admin} ${log.action} ${log.details}`.toLowerCase();
+                return searchString.includes(searchQuery);
+            });
+
+            tbody.innerHTML = filteredLogs.map(log => `
+                <tr>
+                    <td>${log.timestamp.toLocaleString()}</td><td>${log.admin}</td><td>${log.action}</td><td>${log.details}</td>
+                </tr>
+            `).join('');
+        }
+        
+        /**
+         * Renders the user management table, including filters and search functionality.
+         * This function now includes the NEW user status display and controls.
+         */
+        function renderUserTables() {
+            const userTbody = document.getElementById('user-list-tbody');
+            if(!userTbody) return;
+
+            const userSearch = document.getElementById('user-search-input').value.toLowerCase();
+            const kycFilter = document.getElementById('user-kyc-filter').value;
+            
+            userTbody.innerHTML = users
+                .filter(user => user.name.toLowerCase().includes(userSearch) || user.email.toLowerCase().includes(userSearch))
+                .filter(user => kycFilter === 'all' || user.kycStatus === kycFilter)
+                .map(user => {
+                    return `
+                    <tr>
+                        <td>
+                            <div class="inline-field-with-btn"><span>${user.name}</span><button class="btn-small btn-edit-name" data-id="${user.id}"><i class="fas fa-pen"></i></button></div>
+                        </td>
+                        <td>
+                            <div class="inline-field-with-btn"><span>${user.email}</span><button class="btn-small btn-edit-email" data-id="${user.id}"><i class="fas fa-pen"></i></button></div>
+                        </td>
+                        <td><span class="status-badge kyc-status-${user.kycStatus.toLowerCase().replace(' ','-')}">${user.kycStatus}</span></td>
+                        <td><span class="status-badge status-${user.status}">${user.status}</span></td>
+                        <td>
+                            <button class="btn-small btn-secondary" data-id="${user.id}" onclick="openKycDetailsModal('${user.id}')">View KYC</button>
+                            <button class="btn-small btn-password" data-id="${user.id}" data-action="set-password"><i class="fas fa-key"></i></button>
+                            <button class="btn-small btn-password" data-id="${user.id}" data-action="view-password"><i class="fas fa-eye"></i></button>
+                            <select class="form-select !w-auto !inline-block !text-xs !p-1.5" data-id="${user.id}" onchange="handleUserAction(event)">
+                                <option disabled ${user.status === 'active' ? 'selected' : ''}>Active</option>
+                                <option disabled ${user.status === 'suspended' ? 'selected' : ''}>Suspended</option>
+                                <option disabled ${user.status === 'frozen' ? 'selected' : ''}>Frozen</option>
+                                <option value="active">Set Active</option>
+                                <option value="suspended">Set Suspended</option>
+                                <option value="frozen">Set Frozen</option>
+                                <option value="deleted">Delete User</option>
+                            </select>
+                        </td>
+                    </tr>
+                `}).join('');
+        }
+        
+        /**
+         * Populates the card selector dropdown in the "Manage Card Balances" section.
+         */
+        function populateAdminCardSelectors() {
+            const cardSelect = document.getElementById('card-select');
+            if(!cardSelect) return;
+            cardSelect.innerHTML = cardData.map(c => `<option value="${c.id}">${c.cardholderName} - **** ${c.cardNumber.slice(-4)}</option>`).join('');
+        }
+
+        /**
+         * Renders the card requests table.
+         */
+        function renderCardRequestsTable() {
+            const tbody = document.getElementById('card-requests-tbody');
+            if(!tbody) return;
+
+            const userSearch = document.getElementById('card-request-user-search').value.toLowerCase();
+            const typeFilter = document.getElementById('card-request-type-filter').value;
+            const statusFilter = document.getElementById('card-request-status-filter').value;
+            tbody.innerHTML = cardRequestsData
+                .filter(req => { /* Filtering logic here */
+                    const user = users.find(u => u.id === req.userId);
+                    const userName = user ? user.name.toLowerCase() : '';
+                    return (typeFilter === 'all' || req.cardType === typeFilter) && (statusFilter === 'all' || req.status === statusFilter) && userName.includes(userSearch);
+                })
+                .map(req => {
+                    const user = users.find(u => u.id === req.userId);
+                    return `
+                        <tr>
+                            <td>${user ? user.name : 'Unknown User'}</td><td>${req.cardType}</td><td>${req.status}</td>
+                            <td>${req.status === 'pending' ? `<button class="btn-small btn-accept" data-id="${req.id}">Accept</button><button class="btn-small btn-delete" data-id="${req.id}">Decline</button>` : 'Handled'}</td>
+                        </tr>
+                    `;
+                }).join('');
+        }
+        
+        // ... (Other render functions like renderCardManagementTable, renderActivityFeed, renderOnlineClients, renderWithdrawalTable remain largely the same)
+        function renderCardManagementTable() {
+            const tbody = document.getElementById('card-management-tbody');
+            if (!tbody) return;
+
+            const userSearch = document.getElementById('manage-cards-user-search').value.toLowerCase();
+            const typeFilter = document.getElementById('manage-cards-type-filter').value;
+            const statusFilter = document.getElementById('manage-cards-status-filter').value;
+            tbody.innerHTML = '';
+            cardData
+                .filter(card => {
+                    const user = users.find(u => u.id === card.userId);
+                    const searchCorpus = `${user ? user.name : ''} ${card.cardNumber}`.toLowerCase();
+                    const userMatch = searchCorpus.includes(userSearch);
+                    const typeMatch = typeFilter === 'all' || card.type === typeFilter;
+                    const cardStatus = card.isFrozen ? 'frozen' : 'active';
+                    const statusMatch = statusFilter === 'all' || cardStatus === statusFilter;
+                    return userMatch && typeMatch && statusMatch;
+                })
+                .forEach(card => {
+                    const user = users.find(u => u.id === card.userId);
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${user ? user.name : 'Unassigned'}</td>
+                        <td>**** **** **** ${card.cardNumber.slice(-4)}</td>
+                        <td>${card.pin}</td>
+                        <td>${card.type}</td>
+                        <td class="status-${card.isFrozen ? 'frozen' : 'active'}">${card.isFrozen ? 'Frozen' : 'Active'}</td>
+                        <td>
+                            <button class="btn-small btn-edit" data-id="${card.id}">Edit</button>
+                            <button class="btn-small btn-pin" data-id="${card.id}">Set PIN</button>
+                            <button class="btn-small btn-freeze" data-id="${card.id}">${card.isFrozen ? 'Unfreeze' : 'Freeze'}</button>
+                            <button class="btn-small btn-delete" data-id="${card.id}">Limits</button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+            });
+        }
+        
+        function renderActivityFeed() {
+            const container = document.getElementById('activity-feed-container');
+            if(!container) return;
+            container.innerHTML = activityLog.slice(0, 10).map(item => {
+                 const user = users.find(u => u.id === item.userId);
+                let iconClass = '', icon = '';
+                switch (item.type) {
+                    case 'login': iconClass = 'login'; icon = 'fa-sign-in-alt'; break;
+                    case 'failed-login': iconClass = 'failed-login'; icon = 'fa-exclamation-triangle'; break;
+                    case 'password-change': iconClass = 'password-change'; icon = 'fa-key'; break;
+                }
+                return `
+                    <div class="activity-item">
+                        <div class="activity-icon ${iconClass}"><i class="fas ${icon}"></i></div>
+                        <div class="activity-details">
+                            <p class="activity-message"><b>${user ? user.name : 'Unknown'}</b> ${item.details}</p>
+                            <p class="activity-timestamp">${item.timestamp.toLocaleTimeString()}</p>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function renderOnlineClients() {
+            const container = document.getElementById('online-clients-container');
+            if(!container) return;
+            container.innerHTML = users.filter(u => u.isOnline).map(user => `
+                <div class="activity-item">
+                    <div class="activity-icon login" style="position: relative;">
+                        <img src="https://placehold.co/40x40/1e1e26/f0f0f5?text=${user.name.charAt(0)}" class="rounded-full w-8 h-8">
+                         <div style="position: absolute; bottom: -2px; right: -2px; width: 12px; height: 12px; background: var(--accent-green); border-radius: 50%; border: 2px solid var(--card-color);"></div>
+                    </div>
+                    <div class="activity-details">
+                        <p class="activity-message font-semibold">${user.name}</p>
+                        <p class="activity-timestamp">${user.email}</p>
+                    </div>
+                </div>`).join('');
+        }
+
+        function renderWithdrawalTable() {
+            const tbody = document.getElementById('withdrawal-list-tbody');
+            if(!tbody) return;
+            const userSearch = document.getElementById('withdrawal-user-search').value.toLowerCase();
+            const assetSearch = document.getElementById('withdrawal-asset-search').value.toLowerCase();
+            const statusFilter = document.getElementById('withdrawal-status-filter').value;
+
+            tbody.innerHTML = withdrawalData
+                .filter(item => {
+                    const user = users.find(u => u.id === item.userId);
+                    return (user ? user.name.toLowerCase().includes(userSearch) : false) && item.asset.toLowerCase().includes(assetSearch) && (statusFilter === 'all' || item.status === statusFilter);
+                })
+                .map(item => {
+                    const user = users.find(u => u.id === item.userId);
+                    return `
+                        <tr>
+                            <td>${item.id}</td><td>${user.name}</td><td>${item.asset}</td><td>${item.amount}</td><td>${item.status}</td>
+                            <td><button class="btn-small btn-accept" data-id="${item.id}">Approve</button><button class="btn-small btn-delete" data-id="${item.id}">Block</button></td>
+                        </tr>`;
+                }).join('');
+        }
+
+
+        /**
+         * Generic function to open a modal by its ID.
+         * @param {string} modalId - The ID of the modal element to open.
+         */
+        function openModal(modalId) {
+            document.getElementById(modalId)?.classList.add('active');
+        }
+        
+        /**
+         * Generic function to close a modal by its ID.
+         * @param {string} modalId - The ID of the modal element to close.
+         */
+        function closeModal(modalId) {
+            document.getElementById(modalId)?.classList.remove('active');
+        }
+
+        /**
+         * Central event handler for actions within the user management table.
+         * @param {Event} e - The event object from the click or change.
+         */
+        function handleUserAction(e) {
+            const target = e.target.closest('button, select, input');
+            if (!target) return;
+            
+            const userId = target.dataset.id;
+            const user = users.find(u => u.id === userId);
+            if (!user) return;
+            
+            // Handle actions from the select dropdown (change status)
+            if (target.tagName === 'SELECT') {
+                const newStatus = target.value;
+                if (newStatus === 'deleted') {
+                    if (confirm(`Are you sure you want to delete ${user.name}? This action cannot be undone.`)) {
+                        users = users.filter(u => u.id !== userId);
+                        logAdminAction('Admin', 'Delete User', `Deleted user ${user.name}`);
+                        showNotification('Success', `User ${user.name} has been permanently deleted.`);
+                    }
+                } else {
+                    user.status = newStatus;
+                    logAdminAction('Admin', 'Set User Status', `Set status for ${user.name} to ${newStatus}`);
+                    showNotification('Success', `Status for ${user.name} updated to ${newStatus}.`);
+                }
+                renderUserTables();
+                return;
+            }
+
+            // Handle actions from buttons
+            const action = target.dataset.action;
+            currentUserId = userId; // Set current user for modals
+
+            switch(action) {
+                case 'set-password':
+                    document.getElementById('password-user-name').textContent = user.name;
+                    openModal('set-password-modal');
+                    break;
+                case 'view-password':
+                    document.getElementById('view-password-user-name').textContent = user.name;
+                    document.getElementById('view-password-input').value = user.password;
+                    document.getElementById('view-password-input').type = 'password'; // Reset to hidden
+                    document.querySelector('#reveal-password-btn i').className = 'fas fa-eye';
+                    openModal('view-password-modal');
+                    break;
+            }
+
+            if (target.classList.contains('btn-edit-name')) {
+                document.getElementById('edit-name-user-name').textContent = user.name; document.getElementById('edit-user-name').value = user.name; openModal('edit-name-modal');
+            } else if (target.classList.contains('btn-edit-email')) {
+                document.getElementById('edit-email-user-email').textContent = user.email; document.getElementById('edit-user-email').value = user.email; openModal('edit-email-modal');
+            }
+        }
+        
+        /**
+         * Opens the KYC details modal and populates it with user data.
+         * Includes NEW logic for showing approval/rejection buttons.
+         * @param {string} userId - The ID of the user whose KYC details to show.
+         */
+        function openKycDetailsModal(userId) {
+            const user = users.find(u => u.id === userId);
+            if (!user) return;
+            
+            currentUserId = userId; // Set current user for KYC actions
+            document.getElementById('kyc-user-name').textContent = user.name;
+            const contentDiv = document.getElementById('kyc-details-content');
+            const actionsDiv = document.getElementById('kyc-actions');
+            const rejectionGroup = document.getElementById('kyc-rejection-reason-group');
+
+            rejectionGroup.classList.add('hidden'); // Reset rejection reason view
+            
+            if (user.kycStatus === 'Not Submitted') {
+                contentDiv.innerHTML = `<p class="text-center md:col-span-2">This user has not submitted any KYC information.</p>`;
+                actionsDiv.classList.add('hidden'); // Hide actions if nothing to review
+            } else {
+                 contentDiv.innerHTML = `
+                    <div><h4 class="font-semibold text-lg mb-2">Personal Information</h4><p><strong>Name:</strong> ${user.name}</p><p><strong>Email:</strong> ${user.email}</p><p><strong>Status:</strong> <span class="status-badge kyc-status-${user.kycStatus.toLowerCase().replace(' ','-')}">${user.kycStatus}</span></p></div>
+                     <div><h4 class="font-semibold text-lg mb-2">Submitted Documents</h4><div class="grid grid-cols-2 gap-4"><div><p class="font-medium">ID Front</p><img src="https://placehold.co/300x200/1e1e26/f0f0f5?text=ID+Front" class="rounded-lg mt-1 w-full"/></div><div><p class="font-medium">ID Back</p><img src="https://placehold.co/300x200/1e1e26/f0f0f5?text=ID+Back" class="rounded-lg mt-1 w-full"/></div></div></div>`;
+                
+                // Show action buttons only if KYC is still pending
+                if (user.kycStatus === 'Pending') {
+                    actionsDiv.classList.remove('hidden');
+                } else {
+                    actionsDiv.classList.add('hidden');
+                }
+            }
+            openModal('kyc-details-modal');
+        }
+        
+        // ... (Other handlers like handleCardRequestAction, handleCardManagementAction, openAssignCardModal, handleAssignCardSubmit, handleDirectAssignCardSubmit, openSetPinModal, etc., remain largely the same)
+        function handleCardRequestAction(e) {
+            const target = e.target.closest('button'); if (!target) return;
+            const requestId = target.dataset.id, request = cardRequestsData.find(r => r.id === requestId); if (!request) return;
+            if (target.classList.contains('btn-accept')) { openAssignCardModal(null, request); } 
+            else if (target.classList.contains('btn-delete')) { request.status = 'declined'; logAdminAction('Admin', 'Decline Card Request', `Declined card request for user ID ${request.userId}`); showNotification('Success', 'Card request declined.'); renderCardRequestsTable(); }
+        }
+        function handleCardManagementAction(e) {
+            const target = e.target.closest('button'); if (!target) return;
+            const cardId = target.dataset.id, card = cardData.find(c => c.id === cardId); if (!card) return;
+            if (target.classList.contains('btn-edit')) { openAssignCardModal(card); } 
+            else if (target.classList.contains('btn-freeze')) { card.isFrozen = !card.isFrozen; logAdminAction('Admin', card.isFrozen ? 'Freeze Card' : 'Unfreeze Card', `Card **** ${card.cardNumber.slice(-4)}`); showNotification('Success', `Card ${card.isFrozen ? 'frozen' : 'unfrozen'}.`); renderCardManagementTable(); } 
+            else if (target.classList.contains('btn-delete')) { openSetCardLimitsModal(card); } 
+            else if (target.classList.contains('btn-pin')) { openSetPinModal(card); }
+        }
+        function openAssignCardModal(card = null, request = null) {
+            const form = document.getElementById('assign-card-form'), userSelect = document.getElementById('assign-card-user');
+            form.reset(); userSelect.innerHTML = users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+            if (card) { document.getElementById('assign-card-modal-title').textContent = 'Edit Card'; document.getElementById('assign-card-id').value = card.id; userSelect.value = card.userId; document.getElementById('assign-card-type').value = card.type; document.getElementById('assign-card-number').value = card.cardNumber; document.getElementById('assign-card-request-id').value = ''; } 
+            else if (request) { document.getElementById('assign-card-modal-title').textContent = 'Assign New Card'; document.getElementById('assign-card-id').value = ''; userSelect.value = request.userId; document.getElementById('assign-card-type').value = request.cardType; document.getElementById('assign-card-request-id').value = request.id; }
+            openModal('assign-card-modal');
+        }
+        function handleAssignCardSubmit(e) {
+            e.preventDefault();
+            const cardId = document.getElementById('assign-card-id').value, requestId = document.getElementById('assign-card-request-id').value, userId = document.getElementById('assign-card-user').value, cardType = document.getElementById('assign-card-type').value, cardNumber = document.getElementById('assign-card-number').value;
+            if (cardId) { const card = cardData.find(c => c.id === cardId); card.userId = userId; card.type = cardType; card.cardNumber = cardNumber; logAdminAction('Admin', 'Edit Card', `Edited card **** ${cardNumber.slice(-4)}`); showNotification('Success', 'Card updated successfully.'); } 
+            else { const newCard = { id: `card-${crypto.randomUUID()}`, userId, type: cardType, cardNumber, balance: 0, status: 'active', pin: Math.floor(1000 + Math.random() * 9000).toString(), isFrozen: false, limits: { daily: 1000, monthly: 5000, contactless: 100 } }; cardData.push(newCard); if (requestId) { const request = cardRequestsData.find(r => r.id === requestId); request.status = 'approved'; } logAdminAction('Admin', 'Assign Card', `Assigned new card to user ID ${userId}`); showNotification('Success', 'New card assigned successfully.'); }
+            closeModal('assign-card-modal'); renderCardManagementTable(); renderCardRequestsTable(); populateAdminCardSelectors();
+        }
+        function handleDirectAssignCardSubmit(e) {
+            e.preventDefault();
+            const form = e.target, userId = form.querySelector('#assign-direct-user-id').value;
+            if (!userId) { showNotification('Error', 'Please select a user first.', 'error'); return; }
+            const newCard = { id: `card-${crypto.randomUUID()}`, userId, cardholderName: form.querySelector('#assign-direct-name').value, cardNumber: form.querySelector('#assign-direct-number').value, expiry: form.querySelector('#assign-direct-expiry').value, cvv: form.querySelector('#assign-direct-cvv').value, type: form.querySelector('#assign-direct-type').value, balance: 0, status: 'active', pin: Math.floor(1000 + Math.random() * 9000).toString(), isFrozen: false, limits: { daily: 1000, monthly: 5000, contactless: 100 } };
+            cardData.push(newCard); logAdminAction('Admin', 'Direct Assign Card', `Assigned new card to user ID ${newCard.userId}`); showNotification('Success', 'New card has been directly assigned.');
+            form.reset(); form.querySelector('#assign-direct-user-id').value = ''; document.getElementById('direct-assign-card-fieldset').disabled = true;
+            renderCardManagementTable(); populateAdminCardSelectors();
+        }
+        function openSetPinModal(card) {
+            document.getElementById('set-pin-card-id').value = card.id; document.getElementById('pin-card-number').textContent = `**** ${card.cardNumber.slice(-4)}`; openModal('set-pin-modal');
+        }
+        function handleSetPinSubmit(e) {
+            e.preventDefault();
+            const cardId = document.getElementById('set-pin-card-id').value, newPin = document.getElementById('new-pin').value;
+            const card = cardData.find(c => c.id === cardId);
+            if (card) { card.pin = newPin; logAdminAction('Admin', 'Set Card PIN', `Set PIN for card **** ${card.cardNumber.slice(-4)}`); showNotification('Success', 'Card PIN updated successfully.'); closeModal('set-pin-modal'); e.target.reset(); renderCardManagementTable(); }
+        }
+        function openSetCardLimitsModal(card) {
+            document.getElementById('set-limits-card-id').value = card.id; document.getElementById('limit-daily').value = card.limits.daily; document.getElementById('limit-monthly').value = card.limits.monthly; document.getElementById('limit-contactless').value = card.limits.contactless; openModal('set-card-limits-modal');
+        }
+        function handleSetCardLimitsSubmit(e) {
+            e.preventDefault();
+            const cardId = document.getElementById('set-limits-card-id').value;
+            const card = cardData.find(c => c.id === cardId);
+            if (card) { card.limits.daily = parseFloat(document.getElementById('limit-daily').value); card.limits.monthly = parseFloat(document.getElementById('limit-monthly').value); card.limits.contactless = parseFloat(document.getElementById('limit-contactless').value); logAdminAction('Admin', 'Set Card Limits', `Set limits for card **** ${card.cardNumber.slice(-4)}`); showNotification('Success', 'Card limits updated.'); closeModal('set-card-limits-modal'); }
+        }
+        
+        /**
+         * Sets up listeners for the client-side display settings in Card Management.
+         */
+        function setupDisplaySettingsListeners() {
+            const stackedViewToggle = document.getElementById('enable-stacked-view-toggle');
+            const stackedViewOptions = document.getElementById('stacked-view-options');
+            const stackedCardCountSelect = document.getElementById('stacked-card-count');
+            const stackedCardSelectorGroup = document.getElementById('stacked-card-selector-group');
+            const lockRequestsToggle = document.getElementById('lock-card-requests-toggle');
+            const lockReasonGroup = document.getElementById('lock-reason-group');
+            const lockReasonSelect = document.getElementById('lock-reason-select');
+            const customLockMessageGroup = document.getElementById('custom-lock-message-group');
+
+            stackedViewToggle?.addEventListener('change', (e) => { displaySettings.enableStackedView = e.target.checked; stackedViewOptions.classList.toggle('hidden', !e.target.checked); });
+            stackedCardCountSelect?.addEventListener('change', (e) => { displaySettings.stackedCardCount = e.target.value; stackedCardSelectorGroup.classList.toggle('hidden', e.target.value === 'all'); });
+            lockRequestsToggle?.addEventListener('change', (e) => { displaySettings.lockCardRequests = e.target.checked; lockReasonGroup.classList.toggle('hidden', !e.target.checked); });
+            lockReasonSelect?.addEventListener('change', (e) => { displaySettings.lockReason = e.target.value; customLockMessageGroup.classList.toggle('hidden', e.target.value !== 'custom'); });
+        }
+        
+        // ... (Other functions like applyPlatformDesign, setupPlatformDesignForm, handleCSVUpload, downloadCSV, setupUserSearch, generateMockActivities, and the entire crypto address page logic remain largely the same)
+        function applyPlatformDesign() {
+            const { appName, logoInitials, logoColor, bgColor, fontColor, textSecondaryColor, btnColor, cardColor, fontFamily } = platformSettings;
+            const styleSheet = document.getElementById('dynamic-styles');
+            styleSheet.innerHTML = `:root { --bg-dark: ${bgColor}; --bg-dark-gray: ${bgColor}; --accent-yellow: ${logoColor}; --font-color-primary: ${fontColor}; --button-color: ${btnColor}; --card-color: ${cardColor}; --highlight: ${logoColor}1A; --bg-gray:#1e1e26; --border:#2a2a34; --text-primary:${fontColor}; --text-secondary:${textSecondaryColor}; --text-tertiary:#6a6a7a; --accent-green:#20e6a0; --accent-red:#ff5a5a; --accent-blue: ${btnColor}; --font-family: ${fontFamily}; }`;
+            document.body.style.fontFamily = fontFamily; document.getElementById('sidebar-app-name').textContent = appName; document.getElementById('sidebar-logo-initials').textContent = logoInitials;
+        }
+        function setupPlatformDesignForm() {
+            const form = document.getElementById('platform-design-form'); if (!form) return;
+            document.getElementById('app-name').value = platformSettings.appName; document.getElementById('logo-initials').value = platformSettings.logoInitials; document.getElementById('logo-color').value = platformSettings.logoColor; document.getElementById('bg-color').value = platformSettings.bgColor; document.getElementById('font-color').value = platformSettings.fontColor; document.getElementById('text-secondary-color').value = platformSettings.textSecondaryColor; document.getElementById('btn-color').value = platformSettings.btnColor; document.getElementById('card-color').value = platformSettings.cardColor; document.getElementById('card-brand-name').value = platformSettings.cardBrandName; document.getElementById('font-family').value = platformSettings.fontFamily;
+            const cardTypeSettings = document.getElementById('card-type-settings'); cardTypeSettings.innerHTML = Object.keys(platformSettings.cardTypes).map(type => `<div class="form-row"><div class="form-group"><label class="form-label">${type.charAt(0).toUpperCase() + type.slice(1)} Name</label><input type="text" class="form-input" data-type="${type}" data-key="name" value="${platformSettings.cardTypes[type].name}" /></div><div class="form-group"><label class="form-label">Color 1</label><input type="color" class="form-input" data-type="${type}" data-key="color1" value="${platformSettings.cardTypes[type].color1}" /></div><div class="form-group"><label class="form-label">Color 2</label><input type="color" class="form-input" data-type="${type}" data-key="color2" value="${platformSettings.cardTypes[type].color2}" /></div></div>`).join('');
+            form.querySelectorAll('input, select').forEach(input => { input.addEventListener('input', () => { platformSettings.appName = document.getElementById('app-name').value; platformSettings.logoInitials = document.getElementById('logo-initials').value; platformSettings.logoColor = document.getElementById('logo-color').value; platformSettings.bgColor = document.getElementById('bg-color').value; platformSettings.fontColor = document.getElementById('font-color').value; platformSettings.textSecondaryColor = document.getElementById('text-secondary-color').value; platformSettings.btnColor = document.getElementById('btn-color').value; platformSettings.cardColor = document.getElementById('card-color').value; platformSettings.fontFamily = document.getElementById('font-family').value; applyPlatformDesign(); }) });
+        }
+        function handleCSVUpload(event, role) {
+            const file = event.target.files[0]; if (!file) return;
+            Papa.parse(file, { header: true, complete: function(results) { const newUsers = results.data.filter(u => u.name && u.email && u.password).map(u => ({ id: crypto.randomUUID(), name: u.name, email: u.email, password: u.password, role: role, otp: Math.floor(100000 + Math.random() * 900000).toString(), kycStatus: u.kycStatus || 'Not Submitted', balances: {} })); users.push(...newUsers); renderUserTables(); logAdminAction('Admin', 'Import Users', `Imported ${newUsers.length} ${role}s via CSV`); showNotification('Success', `Imported ${newUsers.length} new ${role}s.`); } });
+        }
+        function downloadCSV(data, filename) {
+            const csv = Papa.unparse(data);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        function setupUserSearch(searchInputId, resultsId, hiddenInputId, fieldsetId, onSelectCallback) {
+            const searchInput = document.getElementById(searchInputId), resultsDiv = document.getElementById(resultsId), hiddenInput = document.getElementById(hiddenInputId), fieldset = document.getElementById(fieldsetId);
+            if(!searchInput) return;
+            searchInput.addEventListener('input', () => { const query = searchInput.value.toLowerCase(); resultsDiv.innerHTML = ''; if (query.length < 2) { resultsDiv.classList.add('hidden'); if (fieldset) fieldset.disabled = true; hiddenInput.value = ''; currentUserId = null; if(onSelectCallback) onSelectCallback(null); return; } const filteredUsers = users.filter(user => (user.name.toLowerCase().includes(query) || user.email.toLowerCase().includes(query))); if (filteredUsers.length > 0) { filteredUsers.slice(0, 10).forEach(user => { const item = document.createElement('div'); item.className = 'user-search-result-item'; item.textContent = `${user.name} (${user.email})`; item.dataset.id = user.id; item.dataset.name = user.name; resultsDiv.appendChild(item); }); resultsDiv.classList.remove('hidden'); } else { resultsDiv.classList.add('hidden'); } });
+            resultsDiv.addEventListener('click', e => { if (e.target.classList.contains('user-search-result-item')) { const userId = e.target.dataset.id, userName = e.target.dataset.name; searchInput.value = userName; hiddenInput.value = userId; currentUserId = userId; if(fieldset) fieldset.disabled = false; resultsDiv.classList.add('hidden'); if(onSelectCallback) onSelectCallback(userId); } });
+            document.addEventListener('click', (e) => { if (!searchInput.contains(e.target) && !resultsDiv.contains(e.target)) { resultsDiv.classList.add('hidden'); } });
+        }
+        function generateMockActivities() { logActivity('login', 'user-1', 'has logged in.'); logActivity('login', 'user-2', 'has logged in.'); logActivity('failed-login', 'user-3', 'attempted to log in.'); setTimeout(() => { logActivity('password-change', 'user-1', 'has changed their password.'); }, 2000); setTimeout(() => { logActivity('login', 'user-3', 'has logged in.'); }, 5000); users.forEach(u => u.isOnline = false); users.find(u=>u.id === 'user-1').isOnline = true; users.find(u=>u.id === 'user-2').isOnline = true; users.find(u=>u.id === 'user-3').isOnline = true; }
+
+        
+        /* =================================================================
+        CRYPTO ADDRESS MANAGEMENT LOGIC (OVERHAULED)
+        ================================================================== */
+        const assetLogos = {};
+        const getAssetInfo = (assetName) => {
+            const match = assetName.match(/(.*) \(([^)]+)\)/);
+            if (match) return { name: match[1], ticker: match[2] };
+            return { name: assetName, ticker: assetName.substring(0, 3).toUpperCase() };
+        }
+        allAssets.forEach(name => {
+            const { ticker } = getAssetInfo(name);
+            assetLogos[ticker] = `https://placehold.co/24x24/1e1e26/a0a0b0?text=${ticker}`;
+        });
+        function generatePlaceholderAddress(ticker) {
+            const chars = '0123456789abcdefghijklmnopqrstuvwxyz'; let address = ticker === 'BTC' ? 'bc1q' : '0x';
+            for (let i = 0; i < 38; i++) address += chars[Math.floor(Math.random() * chars.length)];
+            return address;
+        }
+        let globalAddressData = allAssets.map((fullName, index) => {
+            const { name, ticker } = getAssetInfo(fullName);
+            return { id: `global-${index + 1}`, asset: ticker, name: name, addresses: [generatePlaceholderAddress(ticker), generatePlaceholderAddress(ticker), generatePlaceholderAddress(ticker)], status: 'Active' };
+        });
+        let clientAddressData = [
+            { id: 'client-1', client: 'John Doe', clientEmail: 'john.doe@example.com', asset: 'BTC', addresses: ['bc1qxy...1234', 'bc1qxy...abcd', 'bc1qxy...efgh'], status: 'Active', updated: '2025-09-01' },
+            { id: 'client-2', client: 'Jane Smith', clientEmail: 'jane.smith@example.com', asset: 'ETH', addresses: ['0xabc...4567', '0xabc...defg', '0xabc...hijk'], status: 'Active', updated: '2025-09-02' },
+            { id: 'client-3', client: 'Jane Smith', clientEmail: 'jane.smith@example.com', asset: 'BTC', addresses: ['bc1old...aaaa', 'bc1old...bbbb', 'bc1old...cccc'], status: 'Deprecated', updated: '2025-08-15' },
+            { id: 'client-4', client: 'Peter Jones', clientEmail: 'peter.jones@example.com', asset: 'USDT', addresses: ['0xdead...beef', '0xfeed...bead', '0xcafe...babe'], status: 'Active', updated: '2025-09-03' },
+            { id: 'client-5', client: 'Mary Johnson', clientEmail: 'mary.j@example.com', asset: 'BTC', addresses: ['bc1new...1111', 'bc1new...2222', 'bc1new...3333'], status: 'Active', updated: '2025-09-03' },
+            { id: 'client-6', client: 'Chris Lee', clientEmail: 'chris.lee@example.com', asset: 'ETH', addresses: ['0x456...789a', '0xbcd...ef01', '0x234...5678'], status: 'Blacklisted', updated: '2025-08-30' },
+            { id: 'client-7', client: 'Jane Smith', clientEmail: 'jane.smith@example.com', asset: 'SOL', addresses: ['So1...1112', 'So1...2223', 'So1...3334'], status: 'Active', updated: '2025-09-01' },
+        ];
+        const cryptoPageState = {
+            global: { searchQuery: '', currentPage: 1, rowsPerPage: 10 },
+            client: { searchQuery: '', assetFilter: '', statusFilter: '', currentPage: 1, rowsPerPage: 5 }
+        };
+
+        function formatAddress(address) {
+            if (!address || address.length < 12) return address || 'N/A';
+            return `${address.substring(0, 6)}...${address.substring(address.length - 4)}`;
+        }
+        
+        function renderPaginationControls(container, pageState, totalItems, onPageChange) {
+            const totalPages = Math.ceil(totalItems / pageState.rowsPerPage);
+            if (pageState.currentPage > totalPages && totalPages > 0) pageState.currentPage = totalPages;
+            
+            const startIndex = (pageState.currentPage - 1) * pageState.rowsPerPage;
+            const endIndex = Math.min(startIndex + pageState.rowsPerPage, totalItems);
+
+            let pageButtons = '';
+            for (let i = 1; i <= totalPages; i++) {
+                pageButtons += `<span class="pagination-page ${i === pageState.currentPage ? 'active' : ''}" data-page="${i}">${i}</span>`;
+            }
+
+            container.innerHTML = `
+                <div>Showing ${totalItems > 0 ? startIndex + 1 : 0} to ${endIndex} of ${totalItems} results</div>
+                <div class="pagination-controls">
+                    <button class="prev-page" ${pageState.currentPage === 1 ? 'disabled' : ''}>Previous</button>
+                    ${pageButtons}
+                    <button class="next-page" ${pageState.currentPage >= totalPages ? 'disabled' : ''}>Next</button>
+                </div>`;
+            
+            container.querySelectorAll('.pagination-page').forEach(btn => btn.addEventListener('click', () => onPageChange(parseInt(btn.dataset.page))));
+            container.querySelector('.prev-page')?.addEventListener('click', () => onPageChange(pageState.currentPage - 1));
+            container.querySelector('.next-page')?.addEventListener('click', () => onPageChange(pageState.currentPage + 1));
+        }
+
+        function renderGlobalAddressesTable() {
+            const tbody = document.getElementById('global-addresses-tbody');
+            const paginationContainer = document.getElementById('global-pagination-container');
+            if (!tbody || !paginationContainer) return;
+
+            const { searchQuery, currentPage, rowsPerPage } = cryptoPageState.global;
+            const lowerCaseQuery = searchQuery.toLowerCase();
+
+            const filteredData = globalAddressData.filter(item =>
+                item.name.toLowerCase().includes(lowerCaseQuery) || item.asset.toLowerCase().includes(lowerCaseQuery)
+            );
+
+            const startIndex = (currentPage - 1) * rowsPerPage;
+            const paginatedData = filteredData.slice(startIndex, startIndex + rowsPerPage);
+            
+            tbody.innerHTML = paginatedData.length === 0
+                ? `<tr class="no-results-row"><td colspan="6">No global addresses found.</td></tr>`
+                : paginatedData.map(item => `
+                    <tr data-id="${item.id}" data-type="global">
+                        <td><div class="asset-cell"><img src="${assetLogos[item.asset]}" alt="${item.asset}" class="asset-logo"><span>${item.asset} - ${item.name}</span></div></td>
+                        ${[...Array(3)].map((_, i) => `<td><div class="address-cell"><span class="address-text" title="${item.addresses[i] || ''}">${formatAddress(item.addresses[i])}</span>${item.addresses[i] ? `<button class="btn-icon copy-btn" data-address="${item.addresses[i]}"><i class="fas fa-copy"></i></button><button class="btn-icon qr-btn" data-address="${item.addresses[i]}"><i class="fas fa-qrcode"></i></button>` : ''}</div></td>`).join('')}
+                        <td><span class="status-badge status-${item.status.toLowerCase()}">${item.status}</span></td>
+                        <td><button class="btn-small btn-edit">Edit</button><button class="btn-small btn-delete">Revoke</button></td>
+                    </tr>
+                `).join('');
+            
+            renderPaginationControls(paginationContainer, cryptoPageState.global, filteredData.length, (page) => {
+                cryptoPageState.global.currentPage = page;
+                renderGlobalAddressesTable();
+            });
+        }
+        
+        function renderClientAssignmentsTable() {
+            const tbody = document.getElementById('client-assignments-tbody');
+            const paginationContainer = document.getElementById('client-pagination-container');
+            if (!tbody || !paginationContainer) return;
+
+            const groupedByClient = clientAddressData.reduce((acc, assignment) => {
+                if (!acc[assignment.clientEmail]) { acc[assignment.clientEmail] = { client: assignment.client, clientEmail: assignment.clientEmail, assignments: [] }; }
+                acc[assignment.clientEmail].assignments.push(assignment);
+                return acc;
+            }, {});
+
+            const { searchQuery, assetFilter, statusFilter } = cryptoPageState.client;
+            const lowerCaseQuery = searchQuery.toLowerCase();
+
+            const filteredClients = Object.values(groupedByClient).filter(clientData =>
+                (clientData.client.toLowerCase().includes(lowerCaseQuery) || clientData.clientEmail.toLowerCase().includes(lowerCaseQuery)) &&
+                clientData.assignments.some(a => (!assetFilter || a.asset === assetFilter) && (!statusFilter || a.status === statusFilter))
+            );
+
+            const startIndex = (cryptoPageState.client.currentPage - 1) * cryptoPageState.client.rowsPerPage;
+            const paginatedClients = filteredClients.slice(startIndex, startIndex + cryptoPageState.client.rowsPerPage);
+
+            tbody.innerHTML = paginatedClients.length === 0 ? `<tr class="no-results-row"><td colspan="4">No clients found.</td></tr>` : paginatedClients.map(clientData => {
+                const visibleAssignments = clientData.assignments.filter(a => (!assetFilter || a.asset === assetFilter) && (!statusFilter || a.status === statusFilter));
+                return `
+                    <tr class="client-row" data-client-email="${clientData.clientEmail}">
+                        <td><i class="fas fa-chevron-right expand-icon"></i></td>
+                        <td>${clientData.client}<br><small class="text-tertiary">${clientData.clientEmail}</small></td>
+                        <td>${visibleAssignments.length} Asset(s)</td>
+                        <td><button class="btn-small btn-audit" data-client="${clientData.client}">Audit Trail</button></td>
+                    </tr>
+                    <tr class="sub-table-row"><td colspan="4"><div class="sub-table-container">
+                        <h4 class="text-sm font-semibold mb-2 text-text-secondary">Addresses for ${clientData.client}</h4>
+                        <table class="admin-table">
+                            <thead><tr><th>Asset</th><th>Address 1</th><th>Address 2</th><th>Address 3</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody>${visibleAssignments.map(item => `
+                                <tr data-id="${item.id}" data-type="client">
+                                    <td><div class="asset-cell"><img src="${assetLogos[item.asset]}" alt="${item.asset}" class="asset-logo"><span>${item.asset}</span></div></td>
+                                    ${[...Array(3)].map((_, i) => `<td><div class="address-cell"><span class="address-text" title="${item.addresses[i] || ''}">${formatAddress(item.addresses[i])}</span>${item.addresses[i] ? `<button class="btn-icon copy-btn" data-address="${item.addresses[i]}"><i class="fas fa-copy"></i></button><button class="btn-icon qr-btn" data-address="${item.addresses[i]}"><i class="fas fa-qrcode"></i></button>` : ''}</div></td>`).join('')}
+                                    <td><span class="status-badge status-${item.status.toLowerCase()}">${item.status}</span></td>
+                                    <td><button class="btn-small btn-edit">Edit</button><button class="btn-small btn-delete">Revoke</button></td>
+                                </tr>`).join('')}
+                            </tbody>
+                        </table>
+                    </div></td></tr>`;
+            }).join('');
+            
+            renderPaginationControls(paginationContainer, cryptoPageState.client, filteredClients.length, (page) => {
+                cryptoPageState.client.currentPage = page;
+                renderClientAssignmentsTable();
+            });
+        }
+
+        function handleCryptoPageClicks(e) {
+             const target = e.target;
+             const parentButton = target.closest('button');
+             const clientRow = target.closest('tr.client-row');
+
+             if (clientRow) {
+                clientRow.classList.toggle('expanded');
+                const subTableRow = clientRow.nextElementSibling;
+                if (subTableRow) subTableRow.classList.toggle('show');
+                return;
+             }
+
+             if (!parentButton) return;
+             
+             if (parentButton.classList.contains('copy-btn')) {
+                const address = parentButton.dataset.address;
+                try {
+                    navigator.clipboard.writeText(address).then(() => showNotification('Copied!', 'Address copied to clipboard.'));
+                } catch (err) {
+                    const textArea = document.createElement("textarea");
+                    textArea.value = address;
+                    document.body.appendChild(textArea);
+                    textArea.select();
+                    try { document.execCommand('copy'); showNotification('Copied!', 'Address copied to clipboard.'); }
+                    catch (err) { showNotification('Error', 'Could not copy address.', 'error'); }
+                    document.body.removeChild(textArea);
+                }
+             } else if (parentButton.classList.contains('qr-btn')) {
+                const address = parentButton.dataset.address;
+                const qrContainer = document.getElementById('qr-code-container');
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, address);
+                document.getElementById('qr-address-text').textContent = address;
+                openModal('qr-modal');
+             } else if (parentButton.classList.contains('btn-audit')) {
+                const clientName = parentButton.dataset.client;
+                document.getElementById('audit-client-name').textContent = clientName;
+                openModal('audit-modal');
+             } else if (parentButton.classList.contains('btn-edit')) {
+                const row = parentButton.closest('tr');
+                const id = row.dataset.id;
+                const type = row.dataset.type;
+                const data = type === 'global' ? globalAddressData.find(d => d.id === id) : clientAddressData.find(d => d.id === id);
+                if (data) {
+                    document.getElementById('edit-item-id').value = id;
+                    document.getElementById('edit-item-type').value = type;
+                    document.getElementById('edit-asset-name').textContent = `${data.asset}${type === 'client' ? ` for ${data.client}` : ''}`;
+                    document.getElementById('edit-client-name').style.display = type === 'client' ? 'block' : 'none';
+                    document.getElementById('edit-client-name').textContent = type === 'client' ? data.clientEmail : '';
+                    document.getElementById('edit-address-1').value = data.addresses[0] || '';
+                    document.getElementById('edit-address-2').value = data.addresses[1] || '';
+                    document.getElementById('edit-address-3').value = data.addresses[2] || '';
+                    openModal('edit-address-modal');
+                }
+             }
+        }
+
+        function setupCryptoAddressPage() {
+            const addNewBtn = document.getElementById('add-new-address-btn');
+            const globalSearchInput = document.getElementById('global-search-input');
+            const clientSearchInput = document.getElementById('client-search-input');
+            const assetFilter = document.getElementById('asset-filter-select');
+            const statusFilter = document.getElementById('status-filter-select');
+            const assignForm = document.getElementById('assign-address-form');
+            const editForm = document.getElementById('edit-address-form');
+            const modeSelect = document.getElementById('assign-mode-select');
+            const clientGroup = document.getElementById('client-address-form-group');
+            const assignAssetSelect = document.getElementById('assign-asset-select');
+            const tabs = document.querySelectorAll('.crypto-tab');
+            const panes = document.querySelectorAll('.crypto-tab-pane');
+
+            // Populate asset dropdowns
+            const assetOptionsHTML = `<option value="">All Assets</option>` + allAssets.map(name => { const { ticker } = getAssetInfo(name); return `<option value="${ticker}">${name}</option>`; }).join('');
+            const modalAssetOptionsHTML = allAssets.map(name => { const { ticker } = getAssetInfo(name); return `<option value="${ticker}">${name}</option>`; }).join('');
+            if(assetFilter) assetFilter.innerHTML = assetOptionsHTML;
+            if(assignAssetSelect) assignAssetSelect.innerHTML = modalAssetOptionsHTML;
+
+            // Tab functionality
+            tabs.forEach(tab => {
+                tab.addEventListener('click', e => {
+                    e.preventDefault();
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    const targetPaneId = tab.dataset.target;
+                    panes.forEach(pane => pane.classList.toggle('hidden', pane.id !== targetPaneId));
+                });
+            });
+
+            // Event Listeners
+            addNewBtn?.addEventListener('click', () => openModal('address-modal'));
+            modeSelect?.addEventListener('change', () => { clientGroup.style.display = modeSelect.value === 'client' ? 'block' : 'none'; });
+            globalSearchInput?.addEventListener('input', (e) => { cryptoPageState.global.searchQuery = e.target.value; cryptoPageState.global.currentPage = 1; renderGlobalAddressesTable(); });
+            clientSearchInput?.addEventListener('input', (e) => { cryptoPageState.client.searchQuery = e.target.value; cryptoPageState.client.currentPage = 1; renderClientAssignmentsTable(); });
+            assetFilter?.addEventListener('change', (e) => { cryptoPageState.client.assetFilter = e.target.value; cryptoPageState.client.currentPage = 1; renderClientAssignmentsTable(); });
+            statusFilter?.addEventListener('change', (e) => { cryptoPageState.client.statusFilter = e.target.value; cryptoPageState.client.currentPage = 1; renderClientAssignmentsTable(); });
+            
+            // Form Submissions
+            assignForm?.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const mode = e.target.elements['assign-mode-select'].value;
+                const asset = e.target.elements['assign-asset-select'].value;
+                const addresses = [e.target.elements['assign-address-1'].value, e.target.elements['assign-address-2'].value, e.target.elements['assign-address-3'].value].filter(Boolean);
+                
+                if (mode === 'universal') {
+                    const { name } = getAssetInfo(allAssets.find(a => a.includes(`(${asset})`)));
+                    const newEntry = { id: `global-${Date.now()}`, asset, name, addresses, status: 'Active' };
+                    globalAddressData.unshift(newEntry);
+                    renderGlobalAddressesTable();
+                } else {
+                    const clientInfo = e.target.elements['assign-client-input'].value;
+                    const nameMatch = clientInfo.match(/^(.*?)\s*\(/);
+                    const emailMatch = clientInfo.match(/\(([^)]+)\)/);
+                    if (!nameMatch || !emailMatch) { showNotification('Error', 'Please use the format: Name (email@example.com)', 'error'); return; }
+                    const newEntry = { id: `client-${Date.now()}`, client: nameMatch[1].trim(), clientEmail: emailMatch[1].trim(), asset, addresses, status: 'Active', updated: new Date().toISOString().split('T')[0] };
+                    clientAddressData.unshift(newEntry);
+                    renderClientAssignmentsTable();
+                }
+                assignForm.reset();
+                closeModal('address-modal');
+                showNotification('Success', 'New address set has been added.');
+            });
+
+            editForm?.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = e.target.elements['edit-item-id'].value;
+                const type = e.target.elements['edit-item-type'].value;
+                const newAddresses = [e.target.elements['edit-address-1'].value, e.target.elements['edit-address-2'].value, e.target.elements['edit-address-3'].value].filter(Boolean);
+                
+                const dataArray = type === 'global' ? globalAddressData : clientAddressData;
+                const itemIndex = dataArray.findIndex(d => d.id === id);
+                if (itemIndex > -1) {
+                    dataArray[itemIndex].addresses = newAddresses;
+                    if(type === 'client') dataArray[itemIndex].updated = new Date().toISOString().split('T')[0];
+                }
+                closeModal('edit-address-modal');
+                if (type === 'global') renderGlobalAddressesTable(); else renderClientAssignmentsTable();
+                showNotification('Success', 'Addresses have been updated.');
+            });
+
+            document.getElementById('crypto-addresses-section')?.addEventListener('click', handleCryptoPageClicks);
+        }
+
+        /* =================================================================
+        INITIALIZATION
+        This is the main entry point that runs when the page is loaded.
+        It sets up all event listeners and renders the initial state of the UI.
+        ================================================================== */
+        document.addEventListener('DOMContentLoaded', () => {
+            /**
+             * Sets up the main admin panel navigation and event listeners.
+             */
+            function setupAdminPanel() {
+                // Sidebar Navigation Logic
+                const navLinks = document.querySelectorAll('.sidebar-nav a');
+                const sections = document.querySelectorAll('.main-content .admin-section');
+                const headerTitle = document.getElementById('main-header-title');
+
+                navLinks.forEach(link => {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const targetId = link.dataset.target;
+                        navLinks.forEach(nav => nav.classList.remove('active'));
+                        link.classList.add('active');
+                        sections.forEach(section => section.classList.toggle('hidden', section.id !== targetId));
+                        headerTitle.textContent = link.textContent.trim();
+                    });
+                });
+
+                // Populate various dropdowns across the application
+                const cryptoSelect = document.getElementById('crypto-asset-select');
+                const txAssetSelect = document.getElementById('tx-asset');
+                if (cryptoSelect) cryptoSelect.innerHTML = cryptoData.map(c => `<option value="${c.id}">${c.asset} (${c.ticker})</option>`).join('');
+                if(txAssetSelect) txAssetSelect.innerHTML = cryptoData.map(c => `<option value="${c.id}">${c.asset}</option>`).join('');
+                
+                // Setup user search functionality for different management sections
+                setupUserSearch('crypto-user-search', 'crypto-user-results', 'crypto-user-id', 'crypto-balance-fieldset');
+                setupUserSearch('card-balance-user-search', 'card-balance-user-results', 'card-balance-user-id', 'card-balance-fieldset', (userId) => {
+                    const cardSelect = document.getElementById('card-select'); if (userId) { const userCards = cardData.filter(card => card.userId === userId); cardSelect.innerHTML = userCards.length > 0 ? userCards.map(c => `<option value="${c.id}">${c.cardholderName} - **** ${c.cardNumber.slice(-4)}</option>`).join('') : '<option value="">No cards for this user</option>'; } else { cardSelect.innerHTML = ''; }
+                });
+                setupUserSearch('tx-user-search', 'tx-user-results', 'tx-user-id', 'add-transaction-fieldset');
+                setupUserSearch('assign-direct-user-search', 'assign-direct-user-results', 'assign-direct-user-id', 'direct-assign-card-fieldset');
+                setupUserSearch('notification-user-search', 'notification-user-results', 'notification-user-id', null); // Fieldset is managed by toggle
+                setupUserSearch('fee-user-search', 'fee-user-results', 'fee-user-id', 'fee-management-fieldset'); // NEW FEATURE
+
+                // --- Main Event Listeners for Forms and Actions ---
+                
+                // Form: Create New User
+                document.getElementById('create-user-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const newUser = { id: crypto.randomUUID(), name: document.getElementById('new-user-name').value, email: document.getElementById('new-user-email').value, password: document.getElementById('new-user-password').value, role: document.getElementById('new-user-role').value, status: 'active', otp: Math.floor(100000 + Math.random() * 900000).toString(), kycStatus: 'Not Submitted', balances: {} };
+                    users.push(newUser); renderUserTables(); renderAnalytics(); e.target.reset();
+                    logAdminAction('Admin', 'Create User', `Created ${newUser.role}: ${newUser.name}`); showNotification('User Created', `Successfully created ${newUser.role}: ${newUser.name}`);
+                });
+                
+                // Actions in User Management Table
+                document.getElementById('user-list-tbody')?.addEventListener('click', handleUserAction);
+                
+                // Form: Set User Password
+                document.getElementById('set-password-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const user = users.find(u => u.id === currentUserId);
+                    if (user) { user.password = document.getElementById('set-new-password').value; logAdminAction('Admin', 'Set Password', `Set password for ${user.name}`); showNotification('Success', `Password for ${user.name} updated.`); logActivity('password-change', user.id, 'password was changed by an admin.'); }
+                    closeModal('set-password-modal'); renderUserTables();
+                });
+
+                // Button: Reveal Password
+                document.getElementById('reveal-password-btn')?.addEventListener('click', e => {
+                    const input = document.getElementById('view-password-input');
+                    const icon = e.currentTarget.querySelector('i');
+                    if (input.type === 'password') { input.type = 'text'; icon.className = 'fas fa-eye-slash'; } 
+                    else { input.type = 'password'; icon.className = 'fas fa-eye'; }
+                });
+
+                // Form: Edit User Name
+                document.getElementById('edit-name-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const user = users.find(u => u.id === currentUserId);
+                    if (user) { user.name = document.getElementById('edit-user-name').value; logAdminAction('Admin', 'Edit Name', `Edited name for ${user.email}`); showNotification('Success', `Name updated for ${user.email}.`); }
+                    closeModal('edit-name-modal'); renderUserTables();
+                });
+                
+                // Form: Edit User Email
+                 document.getElementById('edit-email-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const user = users.find(u => u.id === currentUserId);
+                    if (user) { user.email = document.getElementById('edit-user-email').value; logAdminAction('Admin', 'Edit Email', `Edited email for ${user.name}`); showNotification('Success', `Email updated for ${user.name}.`); }
+                    closeModal('edit-email-modal'); renderUserTables();
+                });
+                
+                // Form: Set Crypto Balance
+                document.getElementById('crypto-balance-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const assetId = document.getElementById('crypto-asset-select').value, amount = parseFloat(document.getElementById('crypto-balance-amount').value), unit = document.getElementById('crypto-balance-unit').value;
+                    const asset = cryptoData.find(c => c.id === assetId), user = users.find(u => u.id === currentUserId);
+                    if (asset && user && !isNaN(amount)) { const cryptoAmount = unit === 'usd' ? amount / asset.price : amount; user.balances[assetId] = cryptoAmount; logAdminAction('Admin', 'Set Crypto Balance', `Set ${asset.asset} balance for ${user.name}`); showNotification('Success', `Balance for ${asset.asset} updated for ${user.name}.`); }
+                });
+                
+                // Form: Set Card Balance
+                document.getElementById('card-balance-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const cardId = document.getElementById('card-select').value, amount = parseFloat(document.getElementById('card-balance-amount').value);
+                    const card = cardData.find(c => c.id === cardId);
+                    if (card && !isNaN(amount)) { card.balance = amount; logAdminAction('Admin', 'Set Card Balance', `Set balance for card **** ${card.cardNumber.slice(-4)}`); showNotification('Success', `Balance for card ending in ${card.cardNumber.slice(-4)} updated.`); }
+                });
+                
+                // Form: Add Transaction
+                document.getElementById('add-transaction-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const assetId = document.getElementById('tx-asset').value, asset = cryptoData.find(c => c.id === assetId), user = users.find(u => u.id === currentUserId);
+                    const newTx = { id: `#TXN${Math.floor(100000 + Math.random() * 900000)}`, userId: currentUserId, asset: asset.asset, type: document.getElementById('tx-type').value, amount: document.getElementById('tx-amount').value, fee: document.getElementById('tx-fee').value, status: document.getElementById('tx-status').value, date: new Date() };
+                    transactionData.unshift(newTx); logAdminAction('Admin', 'Add Transaction', `Added ${newTx.type} for ${user.name}`); showNotification('Success', 'New transaction added.'); e.target.reset(); renderAnalytics();
+                });
+                
+                // Form: Send Notification
+                document.getElementById('send-notification-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const isBroadcast = document.getElementById('broadcast-toggle').checked;
+                    const message = document.getElementById('notification-message-input').value;
+                    if (isBroadcast) {
+                        // Send to all users
+                        users.forEach(user => {
+                            notificationsData.unshift({ id: `notif-${crypto.randomUUID()}`, userId: user.id, message, timestamp: new Date(), read: false });
+                        });
+                        logAdminAction('Admin', 'Send Broadcast', `Sent notification to all users`);
+                        showNotification('Success', 'Broadcast notification sent to all users.'); 
+                    } else {
+                        const userId = document.getElementById('notification-user-id').value;
+                        if (!userId) { showNotification('Error', 'Please select a user first.', 'error'); return; }
+                        notificationsData.unshift({ id: `notif-${crypto.randomUUID()}`, userId, message, timestamp: new Date(), read: false });
+                        logAdminAction('Admin', 'Send Notification', `Sent notification to user ID ${userId}`);
+                        showNotification('Success', 'Notification sent.'); 
+                    }
+                    e.target.reset();
+                    document.getElementById('notification-user-id').value = '';
+                    document.getElementById('notification-user-search').value = '';
+                    document.getElementById('broadcast-toggle').checked = false;
+                    document.getElementById('notification-user-select-group').classList.remove('hidden');
+                });
+                
+                // Toggle for Broadcast Notification
+                document.getElementById('broadcast-toggle').addEventListener('change', e => {
+                    document.getElementById('notification-user-select-group').classList.toggle('hidden', e.target.checked);
+                    document.getElementById('notification-user-search').required = !e.target.checked;
+                });
+                
+                // Form: Set User Fees (NEW)
+                document.getElementById('fee-management-form')?.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const userId = document.getElementById('fee-user-id').value;
+                    const user = users.find(u => u.id === userId);
+                    if (!user) { showNotification('Error', 'Please select a valid user.', 'error'); return; }
+
+                    const feeData = {
+                        userId: userId,
+                        txType: document.getElementById('fee-tx-type').value,
+                        feeType: document.getElementById('fee-type').value,
+                        value: parseFloat(document.getElementById('fee-value').value)
+                    };
+                    
+                    // Check if a fee rule already exists, if so, update it. Otherwise, create a new one.
+                    const existingFeeIndex = userFees.findIndex(f => f.userId === feeData.userId && f.txType === feeData.txType);
+                    if (existingFeeIndex > -1) {
+                        userFees[existingFeeIndex] = feeData;
+                    } else {
+                        userFees.push(feeData);
+                    }
+                    logAdminAction('Admin', 'Set User Fee', `Set ${feeData.txType} fee for ${user.name}`);
+                    showNotification('Success', `Fee rule updated for ${user.name}.`);
+                    e.target.reset();
+                    document.getElementById('fee-user-id').value = '';
+                    document.getElementById('fee-user-search').value = '';
+                    document.getElementById('fee-management-fieldset').disabled = true;
+                });
+
+                // Actions: KYC Modal
+                document.getElementById('kyc-approve-btn').addEventListener('click', () => {
+                    const user = users.find(u => u.id === currentUserId);
+                    if (user) {
+                        user.kycStatus = 'Verified';
+                        logAdminAction('Admin', 'Approve KYC', `KYC approved for ${user.name}`);
+                        showNotification('Success', 'KYC Approved.');
+                        closeModal('kyc-details-modal');
+                        renderUserTables();
+                    }
+                });
+
+                document.getElementById('kyc-reject-btn').addEventListener('click', () => {
+                    const user = users.find(u => u.id === currentUserId);
+                    const rejectionGroup = document.getElementById('kyc-rejection-reason-group');
+                    const reasonTextarea = document.getElementById('kyc-rejection-reason');
+                    
+                    if (rejectionGroup.classList.contains('hidden')) {
+                        // First click: show the reason box
+                        rejectionGroup.classList.remove('hidden');
+                    } else {
+                        // Second click: confirm rejection
+                        if (!reasonTextarea.value.trim()) {
+                            showNotification('Error', 'Please provide a reason for rejection.', 'error');
+                            return;
+                        }
+                        if (user) {
+                            user.kycStatus = 'Rejected';
+                            const reason = reasonTextarea.value;
+                             notificationsData.unshift({ id: `notif-${crypto.randomUUID()}`, userId: user.id, message: `Your KYC submission was rejected for the following reason: ${reason}`, timestamp: new Date(), read: false });
+                            logAdminAction('Admin', 'Reject KYC', `KYC rejected for ${user.name}`);
+                            showNotification('Success', 'KYC Rejected.');
+                            closeModal('kyc-details-modal');
+                            renderUserTables();
+                            reasonTextarea.value = ''; // Clear for next time
+                        }
+                    }
+                });
+                
+                // --- Event Listeners for Card Management ---
+                document.getElementById('card-requests-tbody')?.addEventListener('click', handleCardRequestAction);
+                document.getElementById('card-management-tbody')?.addEventListener('click', handleCardManagementAction);
+                document.getElementById('assign-card-form')?.addEventListener('submit', handleAssignCardSubmit);
+                document.getElementById('direct-assign-card-form')?.addEventListener('submit', handleDirectAssignCardSubmit);
+                document.getElementById('set-pin-form')?.addEventListener('submit', handleSetPinSubmit);
+                document.getElementById('set-card-limits-form')?.addEventListener('submit', handleSetCardLimitsSubmit);
+                
+                // --- Event Listeners for Platform Settings ---
+                setupDisplaySettingsListeners();
+                document.getElementById('platform-design-form')?.addEventListener('submit', e => { e.preventDefault(); logAdminAction('Admin', 'Update Design', 'Platform design settings saved'); showNotification('Success', 'Platform design saved.'); });
+                document.getElementById('reset-design-btn')?.addEventListener('click', () => { platformSettings = JSON.parse(JSON.stringify(defaultPlatformSettings)); applyPlatformDesign(); setupPlatformDesignForm(); logAdminAction('Admin', 'Reset Design', 'Platform design reset to default'); showNotification('Success', 'Platform design has been reset to default.'); });
+                document.getElementById('card-customization-form')?.addEventListener('submit', e => { e.preventDefault(); platformSettings.cardBrandName = document.getElementById('card-brand-name').value; document.querySelectorAll('#card-type-settings input').forEach(input => { const { type, key } = input.dataset; platformSettings.cardTypes[type][key] = input.value; }); logAdminAction('Admin', 'Update Card Design', 'Card customization settings updated'); showNotification('Success', 'Card settings updated.'); });
+
+                // --- Event Listeners for CSV and Search/Filters ---
+                document.getElementById('user-csv-upload')?.addEventListener('change', (e) => handleCSVUpload(e, 'user'));
+                document.getElementById('download-users-csv')?.addEventListener('click', () => { logAdminAction('Admin', 'Export Users', `Exported user list to CSV`); downloadCSV(users, 'users.csv'); });
+                document.getElementById('download-tx-csv')?.addEventListener('click', () => { logAdminAction('Admin', 'Export Transactions', `Exported transaction list to CSV`); downloadCSV(transactionData, 'transactions.csv'); }); // NEW
+                document.getElementById('user-search-input')?.addEventListener('input', () => renderUserTables('user'));
+                document.getElementById('user-kyc-filter')?.addEventListener('change', () => renderUserTables('user'));
+                document.getElementById('withdrawal-user-search')?.addEventListener('input', renderWithdrawalTable);
+                document.getElementById('withdrawal-asset-search')?.addEventListener('input', renderWithdrawalTable);
+                document.getElementById('withdrawal-status-filter')?.addEventListener('change', renderWithdrawalTable);
+                document.getElementById('card-request-user-search')?.addEventListener('input', renderCardRequestsTable);
+                document.getElementById('card-request-type-filter')?.addEventListener('change', renderCardRequestsTable);
+                document.getElementById('card-request-status-filter')?.addEventListener('change', renderCardRequestsTable);
+                document.getElementById('manage-cards-user-search')?.addEventListener('input', renderCardManagementTable);
+                document.getElementById('manage-cards-type-filter')?.addEventListener('change', renderCardManagementTable);
+                document.getElementById('manage-cards-status-filter')?.addEventListener('change', renderCardManagementTable);
+                document.getElementById('audit-log-search')?.addEventListener('input', renderAuditLog);
+            }
+
+            // --- Initial Page Load Execution ---
+            setupModals();
+            setupAdminPanel();
+            setupCryptoAddressPage();
+            applyPlatformDesign();
+            setupPlatformDesignForm();
+            renderUserTables();
+            renderCardRequestsTable();
+            renderCardManagementTable();
+            renderWithdrawalTable();
+            populateAdminCardSelectors();
+            renderAnalytics();
+            renderAuditLog();
+            generateMockActivities();
+            renderOnlineClients();
+            renderGlobalAddressesTable();
+            renderClientAssignmentsTable();
+        });
+    </script>
+</body>
+
+</html>

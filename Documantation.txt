@@ -1,0 +1,466 @@
+Comprehensive Technical Specification for a Multi-User Financial Platform
+(MongoDB & Node.js Edition)
+1.0 Introduction & Core Principles
+This document outlines the complete functional, technical, and design requirements for building a scalable multi-user financial platform supporting both cryptocurrency and fiat operations. The system, now built with a Node.js server and a MongoDB database, comprises two main interfaces: a Client User Interface (UI) and an Administrative Back-Office Panel (Admin Panel), interconnected via a single, unified MongoDB database.
+Fundamental Principle: All actions performed by administrators through the Admin Panel must be represented within the Client UI as automated, system-generated actions. The term "Admin" or any implication of manual administrative intervention must be entirely absent from the user-facing experience. The Node.js server must be designed using efficient, non-blocking code and scalable patterns (e.g., clustering) to handle a minimum of 20,000 concurrent users efficiently, leveraging MongoDB's horizontal scaling capabilities on Atlas.
+2.0 User Account Management
+2.1 User Registration & Data Flow
+When a new user completes the registration form on the Client UI, a POST request is sent to a Node.js API endpoint (e.g., POST /api/users). The server will hash the provided password using a library like bcrypt (for secure authentication) but must also store a reversibly encrypted version to meet the specification. This will require:
+Hashing the password with bcrypt.hash() for secure login verification.
+Encrypting the original password using a symmetric encryption algorithm (e.g., AES-256-CBC) with a securely managed key (e.g., via environment variables or AWS KMS) for admin visibility.
+The complete user document, including the encrypted password, is then inserted into the users collection via insertOne().
+This users collection must be instantly accessible and viewable from the Admin Panel. The Admin Panel's user management interface must perform a find() operation on the users collection to display all user data, including the ability to decrypt and see the user's password in plain text.
+Any subsequent changes made by the user to their credentials via their account "Settings" page (e.g., password, email, phone number) must trigger a PATCH request to the Node.js server (e.g., PATCH /api/users/:id), which will execute an updateOne() operation on their document in the users collection. These changes must be reflected in real-time within the Admin Panel's user view, which can be achieved by the Admin Panel polling the server or using WebSockets.
+2.2 Administrative User Controls
+Administrators must be able to directly create new user accounts from within the Admin Panel by populating a form that sends a POST /api/users request. The Node.js server will insert a new document into the users collection via insertOne(), applying the same dual password storage logic (hash + encryption).
+Administrators must have the capability to modify any field in a user's account document via a PATCH /api/users/:id request, including forcibly changing the user's password. The server will handle this by updating both the bcrypt hash and the encrypted password field. When an admin changes a user's password, the system must NOT generate a notification for the user (see Section 7.0).
+Administrators must be able to set a user account status (e.g., active, suspended, frozen, deleted) through toggle buttons or dropdown menus in the Admin Panel, which sends an update to the server. Updating this status must change a status field in the user's document via updateOne(). The Client UI must read this status on login and subsequent privileged requests and enforce restrictions (e.g., preventing login for suspended users) without displaying the term "admin"; instead, a message like
+"Your account has been temporarily suspended by the system. Please contact support."
+must be shown.
+3.0 Balances & Transaction Logic
+3.1 Balance Administration
+Within the Admin Panel, administrators must be able to select any user and any supported asset (from the crypto_assets collection or a fiat list) to modify balances. This will involve a POST /api/admin/user-balance API call.
+The interface for adding a crypto balance must provide two input modes:
+Crypto Amount Mode:
+The admin enters a precise amount (e.g., 0.5 BTC). This value is directly added to the user's corresponding balance by the server performing an updateOne() operation on the user_balances collection, using the $inc (increment) operator.
+USD Amount Mode:
+The admin enters a USD value (e.g., $100). The backend Node.js logic must then:
+Fetch the current, live price of the selected cryptocurrency from the designated price API (e.g., CoinGecko).
+Calculate the equivalent crypto amount:
+crypto_amount = usd_amount / current_crypto_price.
+Insert the calculated crypto_amount into the user_balances collection for that user and asset using an updateOne() operation with $inc.
+The same functionality applies to fiat balances, though typically the USD amount is directly added to a fiat balance document in the user_balances collection.
+3.2 Transaction Fees
+Administrators must be able to set transaction fees (e.g., for conversions, withdrawals) on a per-user basis from the Admin Panel. This will trigger a POST /api/user-fees request. These fees will be stored in a user_fees collection, linked to the user_id.
+Fees must be configurable as either a fixed_value (e.g., $1.50) or a percentage (e.g., 1.5%) of the transaction amount. The document schema will include fee_type and fee_value fields.
+The fee calculation logic must be integrated into every relevant transaction function within the Node.js server. Before updating final balances, the server will query the user_fees collection for the specific user and transaction type, calculate the fee, deduct it from the transaction amount, and log the deducted fee as part of the transaction history in the transactions collection.
+3.3 Conversion Logic
+When a user initiates a conversion between two assets (e.g., BTC to ETH, or Crypto to Fiat) from the Client UI, a POST /api/transactions/convert request is sent. The following backend logic must execute within a MongoDB multi-document transaction:
+Start a session with client.startSession().
+Start a transaction with session.withTransaction().
+Inside the transaction callback:
+a. Get the live prices for both the source_asset and target_asset from the crypto_assets collection.
+b. Calculate the gross target_amount:
+(source_amount * source_asset_price) / target_asset_price.
+c. Calculate the applicable fee based on the user's user_fees setting for conversion transactions.
+d. Calculate the net target_amount:
+gross_target_amount − fee.
+e. Execute the database operations:
+i. user_balances.updateOne(...) to decrement the source_amount from the source asset balance.
+ii. user_balances.updateOne(...) to increment the net_target_amount to the target asset balance.
+iii. transactions.insertOne(...) to insert a detailed record with type: 'conversion', including gross amount, fee, and net amount.
+If all operations are successful, commit the transaction.
+If any error occurs, abort the transaction, which will rollback all changes made within the session.
+3.4 Withdrawal Logic
+Before processing a withdrawal request from a user (via POST /api/transactions/withdraw), the Node.js server must check:
+Does the user have at least one card with an active status in the user_cards collection?
+(user_cards.countDocuments({ user_id: userId, status: 'active' }))
+Does the target card for withdrawal belong to this user and is it active?
+(user_cards.findOne({ _id: cardId, user_id: userId, status: 'active' }))
+If both conditions are TRUE:
+Proceed with the withdrawal. Deduct the amount (plus fee) from the user's crypto/fiat balance in the user_balances collection and add it to the card's balance field in the user_cards collection. Log a successful 'withdrawal' transaction in the transactions collection.
+If either condition is FALSE:
+Initiate the withdrawal as pending by inserting a transaction record with status: 'pending'. After a timed delay (managed by a setTimeout or a more robust job queue like Bull), a background process will change the status of the transaction to failed. Display the following exact message to the user:
+“We couldn't complete your withdrawal due to strict regional policies and financial regulations. These rules are in place to ensure compliance with global standards, and we must follow them. Please choose another withdrawal method to continue.”
+4.0 Transactions & Deposits
+4.1 Deposit Address Generation
+The "Deposit" buttons on the Dashboard and Crypto Assets page must trigger an identical modal.
+This modal must contain a dropdown menu populated with all 22 assets listed in the crypto_assets collection, fetched via GET /api/crypto-assets.
+The administrator, via the Admin Panel, must be able to manage a pool of deposit addresses for each asset. A minimum of three addresses must be pre-configured per asset in a deposit_addresses collection (insertMany). The Admin Panel will provide CRUD interfaces for this collection.
+When the user selects an asset and clicks "Generate," a GET /api/deposit/address/:assetId request is sent. The server-side logic must query the deposit_addresses collection for an active address for that asset. A simple round-robin logic can be implemented by storing a last_used_index for each asset and cycling through the addresses. The server will return one address and its corresponding QR code (the QR code can be generated on the server using a library like qr-image and sent as a data URL within the JSON response).
+The admin must be able to add (insertOne), remove (deleteOne), or change (updateOne) any deposit address at any time. These changes must be immediately reflected the next time a user generates an address, as the server will always query the current state of the deposit_addresses collection.
+4.2 Transaction History
+All system-generated transactions (deposits, conversions, withdrawals, admin-added balances) must be automatically recorded in the transactions collection via insertOne(). Each document must include: user_id, type, amount, fee, status, from_asset, to_asset, and timestamp.
+Administrators must have a function within the Admin Panel to manually insertOne records into the transactions collection (via a POST /api/transactions endpoint) to allow for historical record-keeping or manual corrections. This endpoint must validate the data and ensure it does not create logical inconsistencies (e.g., negative balances).
+5.0 Crypto Assets
+5.1 Supported Assets
+The following 22 assets must be supported and maintained in a crypto_assets collection. An initial script must insertMany these documents:
+Bitcoin (BTC), Ethereum (ETH), BNB (BNB), Solana (SOL), Cardano (ADA), Tron (TRX), USDT (USDT), XRP (XRP), Dogecoin (DOGE), Litecoin (LTC), Sui (SUI), Pengu (PENGU), ZBCN (ZBCN), Casper (CSPR), Pepe (PEPE), Bonk (BONK), SwiftCoin (SWIFT), Quant (QNT), LCX (LCX), Shiba Inu (SHIB), Chainlink (LINK), Link API (LINKAPI).
+5.2 Live Price Integration
+A secure Node.js backend service (e.g., a scheduled function using node-cron) must periodically fetch live prices for all supported assets from a free crypto API (e.g., CoinGecko, Binance).
+Fetched prices must be used to update documents in the crypto_assets collection via a bulkWrite() operation with multiple updateOne operations, updating the current_price and last_updated fields for each asset.
+Error Handling: If the API request fails, the system must log the error but continue operating using the last successfully fetched price stored in the database. The user interface, when fetching prices via GET /api/crypto-assets, should display the price with a disclaimer such as
+“Price as of [last_updated timestamp]”.
+6.0 Cards Management
+6.1 Card Administration
+Administrators possess full control over user cards via the Admin Panel. They can create (insertOne), assign, freeze (updateOne), or delete (deleteOne) cards for any user, managing the user_cards collection.
+Each card document must have a status field (active/inactive/frozen) and a balance field. Sensitive data (card number, CVV) must be encrypted at rest.
+A user cannot have more than three cards in the user_cards collection. This constraint must be enforced at the application logic level in Node.js by checking the count (user_cards.countDocuments({ user_id: userId })) before allowing an insertion via POST /api/user-cards.
+6.2 Client UI Card Logic
+The Client UI (Dashboard and Cards page) must query the Node.js API (GET /api/user-cards) which performs a find() operation on the user_cards collection for the logged-in user.
+If no active cards exist:
+The UI must display a stack of three generic card placeholders, all showing a balance of 0.00. All action buttons (Freeze, Change PIN, Details, Limits, Deposit, Withdraw) must be disabled. Only the "Request Card" button is active.
+If active cards exist (1-3):
+The UI must display only the active cards with their respective balances. All action buttons for these active cards must be functional.
+Card Request Logic:
+When the "Request Card" button is clicked (POST /api/card-requests), the system must:
+Check if the user is KYC-verified by checking the verified_status field in the users collection for that user. If not, alert the user.
+Check the current number of cards for the user (user_cards.countDocuments({ user_id: userId })).
+If the count is 3, display a modal message explaining the maximum limit has been reached and the request cannot be processed.
+If the count is less than 3, submit a request that is visible to the admin for approval. This request should be stored in a separate card_requests collection.
+7.0 Notifications System
+The Admin Panel must include an interface for sending notifications. This interface will send a POST /api/notifications request. These can be targeted to a specific user_id or broadcast to all users (by setting user_id: null). Notifications are stored in the notifications collection via insertOne().
+The Node.js server must automatically generate notifications for specific user-driven events and insert them into the notifications collection:
+Price alerts (if the user enables them and the logic condition is met).
+The user successfully changes their own password.
+Critical: The system must NOT generate a notification if an administrator changes the user's password. This action must be silent from the user's perspective. This is implemented by the password update logic in the PATCH /api/users/:id endpoint checking the context of the change.
+8.0 User Profile & KYC Verification
+Users can edit their profile information (name, email, phone, picture) via a PATCH /api/users/:id request. Each change triggers an updateOne() on their document in the users collection.
+A KYC section must exist in the user's profile. Users can submit documents by uploading them to a storage service (e.g., AWS S3), with the resulting file URLs and metadata stored in a kyc_submissions collection via a POST /api/kyc request.
+Administrators review these submissions in the Admin Panel, which fetches them via GET /api/kyc?status=pending_review. They can update their status to approved or rejected via a PATCH /api/kyc/:submissionId request.
+If approved: The verified_status field in the corresponding user's document in the users collection is set to true via an updateOne() operation, and the user receives a verified badge.
+If rejected: The admin must be required to enter a reason. This reason is stored in the kyc_submissions document and delivered to the user by automatically creating a new document in the notifications collection linked to that user's _id.
+The "Request Card" button and certain withdrawal methods must be disabled on the client side unless the user's verified_status is true, which is checked via the user object fetched on login or from GET /api/users/me.
+9.0 Platform & Card Customization
+A dedicated section in the Admin Panel must allow administrators to change global visual settings. This will interact with a platform_settings collection, which should typically contain a single document. The Admin Panel will send a PUT /api/platform-settings request to update this document.
+Settings must include: Platform Name, Logo URL, Primary Color, Secondary Color, Font Family, and Card Design Themes. These are stored as fields in the settings document.
+These settings must be applied globally across the entire Client UI and on digitally rendered cards. The Client UI will fetch these settings on app load via GET /api/platform-settings and apply them dynamically.
+10.0 Data Handling
+The Admin Panel must provide prominent "Export to CSV" buttons for the users collection and the transactions collection. Clicking these will call a Node.js API endpoint (e.g., GET /api/export/:collectionName). The server will:
+Perform a find() operation on the specified collection, applying any active filters from the query string.
+Convert the resulting array of documents to a CSV string using a library like json2csv.
+Send the CSV file as a download using appropriate headers (Content-Type: text/csv, Content-Disposition: attachment; filename=export.csv).
+A corresponding "Import from CSV" functionality must be available via a POST /api/import/:collectionName endpoint, allowing for bulk updates or creation of records. The server will:
+Parse the uploaded CSV file.
+Validate each record according to predefined rules.
+Perform a bulkWrite() operation with a mix of insertOne and updateOne operations to import the data, preventing data corruption.
+11.0 Final Implementation Notes
+Database Design
+The implementation must use the MongoDB collections and document structures defined in the schema section below.
+Code Comments
+All Node.js code, especially backend logic handling MongoDB transactions, balance calculations, and fee applications, must be thoroughly commented to explain the workflow, database queries, and error handling procedures.
+Security
+While functionality requires admin visibility into passwords, the team must implement the most secure method possible under this constraint (e.g., high-level AES-256 encryption with a secure key management system). All other standard security practices (input validation, NoSQL injection prevention by sanitizing query objects, XSS protection, HTTPS) are mandatory.
+API Resilience
+The Node.js service for fetching crypto prices must be built with robust error handling (try-catch), retry mechanisms (e.g., axios-retry), and logging to ensure platform stability despite potential external API failures.
+Connection
+The application will connect to the MongoDB Atlas cluster using the provided connection string and the official mongodb Node.js driver, as shown in the code sample.
+MongoDB Schema Definition (Collections & Document Structures)
+1. users Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("507f1f77bcf86cd799439011"), // Primary Key
+  username: "johndoe",
+  email: "john.doe@example.com",
+  password_hash: "$2b$12$...", // Hashed with bcrypt for authentication
+  password_encrypted: "U2FsdGVkX1...", // Encrypted with AES-256 for admin view
+  phone_number: "+1234567890",
+  profile_picture_url: "https://bucket.s3.amazonaws.com/path/to/image.jpg",
+  status: "active", // Enum: ['active', 'suspended', 'frozen', 'deleted']
+  verified_status: true, // KYC status
+  created_at: ISODate("2023-10-26T10:30:00Z"),
+  updated_at: ISODate("2023-10-27T14:22:00Z")
+}
+2. crypto_assets Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("607f1f77bcf86cd799439022"),
+  name: "Bitcoin",
+  code: "BTC",
+  current_price: 34567.89,
+  last_updated: ISODate("2023-10-27T14:20:00Z"),
+  is_active: true
+}
+// ... Repeat for all 22 assets
+3. user_balances Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("707f1f77bcf86cd799439033"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"), // Reference to users._id
+  asset_type: "crypto", // Enum: ['crypto', 'fiat']
+  crypto_asset_id: ObjectId("607f1f77bcf86cd799439022"), // Populated if asset_type='crypto'
+  fiat_currency_code: null, // Populated if asset_type='fiat' (e.g., 'USD')
+  balance: 1.5 // The current balance of this asset for this user
+}
+// A user will have multiple documents in this collection.
+4. transactions Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("807f1f77bcf86cd799439044"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"),
+  type: "conversion", // Enum: ['deposit', 'withdrawal', 'conversion', 'admin_credit', 'admin_debit']
+  status: "completed", // Enum: ['pending', 'completed', 'failed']
+  amount: 100, // Gross amount
+  fee: 1.5,
+  net_amount: 98.5, // Amount after fee (for informational purposes)
+  from_asset_type: "crypto",
+  from_asset_id: ObjectId("607f1f77bcf86cd799439022"), // BTC
+  from_amount: 0.0029,
+  to_asset_type: "crypto",
+  to_asset_id: ObjectId("607f1f77bcf86cd799439023"), // ETH
+  to_amount: 0.062,
+  description: "Converted 0.0029 BTC to 0.062 ETH",
+  created_at: ISODate("2023-10-27T14:25:00Z")
+}
+5. user_cards Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("907f1f77bcf86cd799439055"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"),
+  last_four_digits: "7890", // For display purposes
+  card_number_encrypted: "U2FsdGVkX1...", // Full number, encrypted
+  expiry_date_encrypted: "U2FsdGVkX1...", // Encrypted
+  cvv_encrypted: "U2FsdGVkX1...", // Highly encrypted
+  card_holder_name: "JOHN DOE",
+  status: "active", // Enum: ['active', 'frozen', 'inactive']
+  balance: 250.75, // Fiat balance on the card
+  limits: { daily_withdrawal: 1000, monthly_withdrawal: 5000 }, // Stored as JSON
+  created_at: ISODate("2023-10-20T09:15:00Z"),
+  updated_at: ISODate("2023-10-27T14:25:00Z")
+}
+6. user_fees Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("a07f1f77bcf86cd799439066"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"),
+  transaction_type: "withdrawal", // Links to transaction.type
+  fee_type: "percentage", // Enum: ['percentage', 'fixed']
+  fee_value: 1.5 // e.g., 1.5%
+}
+7. deposit_addresses Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("b07f1f77bcf86cd799439077"),
+  crypto_asset_id: ObjectId("607f1f77bcf86cd799439022"), // BTC
+  address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+  is_active: true,
+  created_at: ISODate("2023-10-01T00:00:00Z")
+}
+// Minimum 3 per asset
+8. notifications Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("c07f1f77bcf86cd799439088"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"), // Null for broadcast
+  title: "Password Changed",
+  message: "Your password was successfully updated.",
+  is_read: false,
+  related_entity_type: "user", // e.g., 'transaction', 'kyc'
+  related_entity_id: ObjectId("507f1f77bcf86cd799439011"),
+  created_at: ISODate("2023-10-27T14:30:00Z")
+}
+9. kyc_submissions Collection
+JavaScript
+Copy
+{
+  _id: ObjectId("d07f1f77bcf86cd799439099"),
+  user_id: ObjectId("507f1f77bcf86cd799439011"), // Unique per user for active submission
+  document_type: "passport",
+  document_front_url: "https://bucket.s3.amazonaws.com/path/to/front.jpg",
+  document_back_url: "https://bucket.s3.amazonaws.com/path/to/back.jpg",
+  selfie_url: "https://bucket.s3.amazonaws.com/path/to/selfie.jpg",
+  status: "approved", // Enum: ['pending_review', 'approved', 'rejected']
+  admin_reviewer_id: ObjectId("admin_id_123"), // ID from a separate admins collection
+  rejection_reason: null, // Populated if rejected
+  submitted_at: ISODate("2023-10-25T11:20:00Z"),
+  reviewed_at: ISODate("2023-10-26T16:45:00Z")
+}
+10. platform_settings Collection
+JavaScript
+Copy
+// Typically a single document with a known _id
+{
+  _id: ObjectId("settings_document_id"),
+  platform_name: "WealthBridge",
+  logo_url: "/assets/logo.png",
+  primary_color: "#3B82F6",
+  secondary_color: "#10B981",
+  font_family: "Inter, sans-serif",
+  card_design: {
+    theme: "blue_gradient",
+    pattern: "circuits"
+  },
+  updated_at: ISODate("2023-10-27T10:00:00Z")
+}
+Complete Node.js Server Implementation Sample
+JavaScript
+Copy
+// app.js - Main Server File
+require('dotenv').config();
+const express = require('express');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+const bcrypt = require('bcrypt');
+const crypto = require('crypto');
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middleware
+app.use(express.json());
+
+// Encryption Setup for Passwords (for admin view)
+const algorithm = 'aes-256-cbc';
+const secretKey = Buffer.from(process.env.ENCRYPTION_KEY, 'hex'); // 32 bytes
+const iv = Buffer.from(process.env.ENCRYPTION_IV, 'hex'); // 16 bytes
+
+function encrypt(text) {
+    const cipher = crypto.createCipheriv(algorithm, secretKey, iv);
+    let encrypted = cipher.update(text, 'utf8', 'hex');
+    encrypted += cipher.final('hex');
+    return encrypted;
+}
+
+// MongoDB Connection
+const uri = `mongodb+srv://codexdynamix_db_user:${process.env.DB_PASSWORD}@cluster0.6shrdkk.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+const client = new MongoClient(uri, {
+    serverApi: {
+        version: ServerApiVersion.v1,
+        strict: true,
+        deprecationErrors: true,
+    }
+});
+
+let db, usersCollection, cryptoAssetsCollection, userBalancesCollection, transactionsCollection, userCardsCollection, userFeesCollection, depositAddressesCollection, notificationsCollection, kycSubmissionsCollection, platformSettingsCollection;
+
+async function connectDB() {
+    try {
+        await client.connect();
+        console.log("Connected to MongoDB Atlas");
+        db = client.db('financial_platform');
+        // Initialize all collection references
+        usersCollection = db.collection('users');
+        cryptoAssetsCollection = db.collection('crypto_assets');
+        userBalancesCollection = db.collection('user_balances');
+        transactionsCollection = db.collection('transactions');
+        userCardsCollection = db.collection('user_cards');
+        userFeesCollection = db.collection('user_fees');
+        depositAddressesCollection = db.collection('deposit_addresses');
+        notificationsCollection = db.collection('notifications');
+        kycSubmissionsCollection = db.collection('kyc_submissions');
+        platformSettingsCollection = db.collection('platform_settings');
+        
+        // Start server after successful DB connection
+        app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+    } catch (error) {
+        console.error('MongoDB connection error:', error);
+        process.exit(1);
+    }
+}
+connectDB();
+
+// --- API ROUTES --- //
+
+// 2.1 User Registration
+app.post('/api/users', async (req, res) => {
+    const { username, email, password } = req.body;
+    try {
+        // Check for existing user
+        const existingUser = await usersCollection.findOne({ $or: [{ email }, { username }] });
+        if (existingUser) return res.status(400).json({ error: 'User exists' });
+
+        // Hash password for auth
+        const hashedPassword = await bcrypt.hash(password, 12);
+        // Encrypt password for admin view
+        const encryptedPassword = encrypt(password);
+
+        const newUser = {
+            username,
+            email,
+            password_hash: hashedPassword,
+            password_encrypted: encryptedPassword,
+            phone_number: req.body.phone_number || '',
+            status: 'active',
+            verified_status: false,
+            created_at: new Date(),
+            updated_at: new Date()
+        };
+
+        const result = await usersCollection.insertOne(newUser);
+        res.status(201).json({ message: 'User created', userId: result.insertedId });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// 3.1 Admin Add Balance (Crypto Amount Mode Example)
+app.post('/api/admin/user-balance', async (req, res) => {
+    const { userId, assetId, assetType, amount, currencyCode } = req.body;
+    const session = client.startSession();
+    try {
+        await session.withTransaction(async () => {
+            // Find or create the balance document
+            const filter = {
+                user_id: new ObjectId(userId),
+                asset_type: assetType
+            };
+            if (assetType === 'crypto') filter.crypto_asset_id = new ObjectId(assetId);
+            if (assetType === 'fiat') filter.fiat_currency_code = currencyCode;
+
+            await userBalancesCollection.updateOne(
+                filter,
+                { $inc: { balance: amount } },
+                { upsert: true, session }
+            );
+
+            // Record the transaction
+            await transactionsCollection.insertOne({
+                user_id: new ObjectId(userId),
+                type: 'admin_credit',
+                status: 'completed',
+                amount: amount,
+                fee: 0,
+                to_asset_type: assetType,
+                to_asset_id: assetType === 'crypto' ? new ObjectId(assetId) : null,
+                to_amount: amount,
+                description: `Admin added balance`,
+                created_at: new Date()
+            }, { session });
+        });
+        res.json({ message: 'Balance updated successfully' });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    } finally {
+        await session.endSession();
+    }
+});
+
+// 4.1 Get Deposit Address
+app.get('/api/deposit/address/:assetId', async (req, res) => {
+    const { assetId } = req.params;
+    try {
+        // Simple round-robin: Find all active addresses, then select one.
+        // A more robust system would track the last used index per asset.
+        const addresses = await depositAddressesCollection.find({
+            crypto_asset_id: new ObjectId(assetId),
+            is_active: true
+        }).toArray();
+
+        if (addresses.length === 0) {
+            return res.status(404).json({ error: 'No deposit addresses available for this asset' });
+        }
+
+        // For example, select one randomly
+        const selectedAddress = addresses[Math.floor(Math.random() * addresses.length)];
+        res.json({ address: selectedAddress.address });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// 10.0 Export Users to CSV
+app.get('/api/export/users', async (req, res) => {
+    try {
+        const users = await usersCollection.find({}).project({ password_hash: 0 }).toArray(); // Exclude hash
+        const fields = ['_id', 'username', 'email', 'status', 'verified_status', 'created_at'];
+        const csv = json2csv.parse(users, { fields });
+        res.header('Content-Type', 'text/csv');
+        res.attachment('users_export.csv');
+        res.send(csv);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+    console.log('Shutting down...');
+    await client.close();
+    process.exit(0);
+});

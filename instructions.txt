@@ -1,0 +1,729 @@
+Below is a complete, detailed manual for turning your two static HTML prototypes (backoffice.html and Chain-IQ.html) into a dynamic, production-ready app backed by MongoDB and a server. I’ll cover architecture, exact DB schema (collections & indexes), server stack, REST API design (endpoints + request/response shapes), auth, file uploads, websockets, security, dev & deploy setup (Docker), data migration strategy, front-end mapping (exact UI elements → API calls), testing, monitoring, and a step-by-step rollout plan you can hand to engineers and implementers. Treat it as an actionable implementation manual.
+
+1 — Project overview & goals (short)
+
+Two interfaces: Backoffice (admin) and Chain-IQ (user). Both must use the same server + DB.
+
+Replace all hardcoded arrays / inline mock data in both HTML files with API-driven UI components.
+
+Backend: REST API (Node/Express + Mongoose) connecting to MongoDB. Real-time features via Socket.IO or SSE. File uploads via multer (store on S3 / object storage). Auth by JWT + refresh tokens (or secure session cookie).
+
+Key outcomes: Single source of truth, role-based access, secure file handling for KYC, audit logs, server-side pagination and validation, robust error handling.
+
+2 — Database design (MongoDB)
+
+Below are recommended collections, fields (types), example documents, and indexes. Use Mongoose for schema enforcement in the server.
+
+Use UTC timestamps for all date fields. Use ObjectId references where appropriate.
+
+2.1 users
+
+Purpose: store user accounts, KYC status, roles, metadata.
+
+{
+  _id: ObjectId,
+  email: String,                // unique, indexed
+  passwordHash: String,         // bcrypt or argon2
+  name: { first: String, last: String },
+  phone: String,
+  roles: ["user","admin"],      // array of roles
+  verified_status: "none"|"pending"|"approved"|"rejected",
+  metadata: { /* arbitrary profile fields */ },
+  created_at: Date,
+  updated_at: Date,
+  last_login: Date,
+  // security fields:
+  is_active: Boolean,           // disabled user
+  twofa_enabled: Boolean,
+  // optional vault for masked sensitive info (card last4 etc.)
+  vault: { card_last4: String }
+}
+
+
+Indexes: { email: 1 } unique, { roles: 1 }, { created_at: -1 }.
+
+2.2 crypto_assets
+
+Purpose: asset catalog (BTC, ETH...), price metadata, and flags.
+
+{
+  _id: ObjectId,
+  symbol: "BTC",
+  name: "Bitcoin",
+  network: "bitcoin",
+  decimals: 8,
+  min_deposit: Number,
+  min_withdrawal: Number,
+  is_active: Boolean,
+  price_usd: Number,           // server-updated from aggregator
+  price_last_updated: Date,
+  deposit_confirmations: Number,
+  created_at: Date, updated_at: Date
+}
+
+
+Indexes: { symbol: 1 }, { is_active: 1 }.
+
+2.3 deposit_addresses
+
+Purpose: pool of addresses per asset (rotate for privacy/UX)
+
+{
+  _id: ObjectId,
+  asset_id: ObjectId,         // ref crypto_assets
+  address: String,
+  label: String,              // optional (e.g., "BTC pool 1")
+  is_active: Boolean,
+  assigned_to_user: ObjectId|null, // when temporarily reserved
+  created_at: Date,
+  usage_count: Number
+}
+
+
+Indexes: { asset_id: 1, is_active: 1 }.
+
+2.4 transactions
+
+Purpose: all ledger entries: deposit, withdrawal, transfers, fees.
+
+{
+  _id: ObjectId,
+  user_id: ObjectId,
+  type: "deposit"|"withdrawal"|"conversion"|"card_payment",
+  asset_id: ObjectId,
+  amount: Number,
+  fee: Number,
+  status: "pending"|"completed"|"failed"|"canceled",
+  external_txid: String|null,
+  metadata: {...},       // e.g., { to_address, from_address, card_id }
+  created_at: Date,
+  updated_at: Date,
+  processed_at: Date|null
+}
+
+
+Indexes: { user_id: 1, created_at: -1 }, { status: 1 }, compound index for queries used by UI filters.
+
+2.5 cards
+
+Purpose: user cards, statuses (virtual/physical)
+
+{
+  _id: ObjectId,
+  user_id: ObjectId,
+  card_type: "virtual"|"physical",
+  last4: String,
+  status: "active"|"frozen"|"canceled",
+  limits: { daily: Number, monthly: Number },
+  created_at: Date, updated_at: Date
+}
+
+
+Indexes: { user_id: 1 }.
+
+2.6 kyc_submissions
+
+Purpose: files + verification status
+
+{
+  _id: ObjectId,
+  user_id: ObjectId,
+  documents: [{ type: "id_front"|"id_back"|"selfie", url: String, storage_key: String }],
+  status: "pending"|"approved"|"rejected",
+  reviewer_id: ObjectId|null,
+  review_notes: String,
+  created_at: Date,
+  updated_at: Date
+}
+
+
+Indexes: { user_id: 1, status: 1 }.
+
+2.7 notifications
+
+Purpose: messages pushed to users (admin broadcasts)
+
+{
+  _id: ObjectId,
+  title: String,
+  body: String,
+  audience: "all"|"users"|"admins"|"user_id",
+  created_by: ObjectId,
+  created_at: Date,
+  is_active: Boolean
+}
+
+
+Indexes: { audience: 1, created_at: -1 }.
+
+2.8 platform_settings
+
+Purpose: branding & global settings
+
+{
+  _id: ObjectId,
+  key: "branding"|"fees"|"limits",
+  value: {...},   // arbitrary JSON
+  updated_at: Date
+}
+
+
+Indexes: { key: 1 }.
+
+2.9 audit_logs
+
+Purpose: record admin actions and sensitive reads (e.g., view password)
+
+{
+  _id: ObjectId,
+  actor_id: ObjectId,
+  action: String,
+  target: { collection: String, id: ObjectId },
+  ip: String,
+  user_agent: String,
+  created_at: Date,
+  details: {...}
+}
+
+
+Indexes: { actor_id: 1, created_at: -1 }.
+
+3 — Server architecture & stack
+
+Recommended stack (fast-to-build, widely used):
+
+Node.js (18+) + Express for REST API
+
+Mongoose for MongoDB interaction
+
+Socket.IO for real-time notifications (or Server-Sent Events)
+
+multer for multipart file handling + AWS S3 (or MinIO) for storage
+
+jsonwebtoken + bcrypt/argon2 for auth/passwords
+
+Winston/Pino for logging
+
+Helmet, cors, rate-limiter-flexible for security
+
+Joi / zod for request validation
+
+pm2 or Docker for process management
+
+nginx as reverse proxy + TLS termination (Let'sEncrypt)
+
+Diagram: Client (Backoffice/Chain-IQ) ↔ HTTPS ↔ Nginx ↔ Node/Express ↔ MongoDB (+ S3). Socket.IO works via same server or separate path.
+
+4 — REST API design (endpoints, payloads, auth)
+
+All endpoints under /api. Use JSON responses:
+
+Standard response format:
+
+{ "ok": true, "data": ..., "meta": { "page": 1, "limit": 20, "total": 100 } }
+
+4.1 Auth
+
+POST /api/auth/login
+Body: { email, password }
+Returns: { accessToken, refreshToken, user }
+
+POST /api/auth/refresh
+Body: { refreshToken } → new tokens.
+
+POST /api/auth/logout
+Invalidate refresh token.
+
+Notes: Store JWT in secure httpOnly cookie or in memory plus refresh in httpOnly cookie for SPA. Use short-lived access tokens (5–15m), refresh tokens longer and revocable.
+
+4.2 Users
+
+GET /api/users (admin only) — support ?page&limit&search&role&status.
+
+GET /api/users/:id (admin or owner)
+
+POST /api/users — create (admin or public signup).
+
+PATCH /api/users/:id — update profile (validate).
+
+POST /api/users/:id/reset-password — admin-only or user flow.
+
+4.3 Crypto Assets
+
+GET /api/crypto_assets — list
+
+GET /api/crypto_assets/:id — detail
+
+POST /api/crypto_assets — admin create
+
+PATCH /api/crypto_assets/:id
+
+DELETE /api/crypto_assets/:id
+
+4.4 Deposit Addresses
+
+GET /api/deposit_addresses?asset_id=<id>&active=true — returns array (admin or user).
+
+POST /api/deposit_addresses — admin create (body: { asset_id, address, label }).
+
+PATCH /api/deposit_addresses/:id — toggle active, etc.
+
+Behavior: Server returns active addresses; UI picks one address to show user. Server should implement “reservation” if you want to temporarily assign an address to a user for e.g., 24 hours.
+
+4.5 Transactions
+
+GET /api/transactions?user_id=&type=&asset=&status=&page=&limit= — admin or owner (owner sees their own).
+
+POST /api/transactions — create transaction (withdrawal/conversion request). Body includes: { user_id, type, asset_id, amount, dest, metadata }.
+
+GET /api/transactions/:id
+
+PATCH /api/transactions/:id — update status (admin / worker).
+
+Note: Transactions must be processed server-side via worker (or other microservice) to talk to external networks.
+
+4.6 Cards
+
+GET /api/cards?user_id=me
+
+POST /api/cards — request card
+
+PATCH /api/cards/:id — freeze/unfreeze, set limits, set_pin (never return full PAN)
+
+4.7 KYC
+
+POST /api/kyc_submissions — multipart/form-data upload; returns submission record.
+
+GET /api/kyc_submissions — admin list with filters
+
+PATCH /api/kyc_submissions/:id — review result
+
+Storage: Upload to S3; store URL & storage key in document. Protect S3 access with pre-signed URLs only.
+
+4.8 Notifications
+
+GET /api/notifications?user_id=me
+
+POST /api/notifications — admin broadcast
+
+PATCH /api/notifications/:id — update
+
+4.9 Platform Settings
+
+GET /api/platform_settings
+
+POST /api/platform_settings — admin edits
+
+4.10 Audit Logs
+
+POST /api/audit_logs — internal (server logs actions)
+
+GET /api/audit_logs — admin search
+
+5 — Server internals & behaviors (important)
+
+Validation: Validate every request server-side (Joi/zod). Reject invalid shapes.
+
+Atomicity: Financial ops (withdrawals, conversions) must be transactional. Use two-phase update patterns: create transactions doc with pending → worker processes payment and sets completed or failed. Use compensation/rollbacks where needed.
+
+Idempotency: Use Idempotency-Key header for create transaction endpoints to prevent duplicates.
+
+External price feeds: Server should periodically fetch prices (CoinGecko / exchange API) and write to crypto_assets.price_usd with price_last_updated. Include source & timestamp.
+
+Worker queue: Use BullMQ/Redis for background jobs (process deposits, re-check confirmations, broadcast notifications).
+
+Rate limiting & throttling: Apply per IP and per user for sensitive endpoints.
+
+6 — File uploads & KYC
+
+Use multer to accept multipart uploads; immediately stream to S3 (do not store raw files on server disk permanently).
+
+Generate pre-signed URLs for temporary downloads by admins.
+
+Validate file types (image/pdf), sizes (e.g., 10 MB limit), and virus-scan if possible.
+
+On upload completion, create kyc_submissions doc and notify admin.
+
+7 — Real-time (notifications & deposit confirmations)
+
+Use Socket.IO or SSE to push:
+
+New transactions status updates to the relevant user
+
+Admin broadcast notifications
+
+Pricing updates (optional)
+
+Authentication on socket connection via JWT handshake.
+
+8 — Security & compliance (must-dos)
+
+HTTPS only; HSTS; secure cookies.
+
+Password hashing with argon2 or bcrypt (strong params).
+
+RBAC: Middleware to guard admin routes.
+
+Audit logs for sensitive actions (viewing credentials, changing fees, deleting addresses).
+
+Do NOT send sensitive secrets to client (full PAN, CVV, password). Admin "view password" feature: if absolutely required, implement server-side reversible encryption with strict RBAC and log every read (rare & risky). Prefer reset flows instead of showing plaintext.
+
+Input sanitization and escape outputs to prevent XSS. Use safe DOM insertion on UI.
+
+CSRF protection for cookie auth.
+
+Rate limiting on auth & transaction endpoints.
+
+Backup & encryption for DB at rest & backups.
+
+Monitoring & alerting for worker failures, deposit backlog.
+
+9 — Front-end changes: mapping UI → API (very detailed)
+
+Below is the mapping — use your existing element IDs and functions in the HTML files. Replace local mock logic with API calls. (I’m referencing typical element names from your files: e.g., crypto-page-asset-select, transactions-page-table-container, qr-code-container, etc. — use the actual IDs in your HTML when implementing.)
+
+General front-end changes (both files)
+
+Add js/api.js (single wrapper) — used by both pages.
+
+Add global auth.js to manage tokens (login, refresh, attach to headers).
+
+Add global ui-utils.js with showLoader, hideLoader, showToast, renderError.
+
+Replace window.platformSettings with API call to GET /api/platform_settings in applyPlatformDesign().
+
+Backoffice (admin)
+
+platform-settings-form → GET /api/platform_settings on load; submit → POST /api/platform_settings.
+
+crypto-assets-table → GET /api/crypto_assets?page=1&limit=50; add/edit/delete use POST/PATCH/DELETE endpoints.
+
+deposit-addresses-table → GET /api/deposit_addresses?asset_id=... ; add button → opens modal → POST /api/deposit_addresses.
+
+users-table → GET /api/users?page&limit&search ; edit user modal → PATCH /api/users/:id.
+
+kyc-submissions-table → GET /api/kyc_submissions ; review modal → PATCH /api/kyc_submissions/:id.
+
+transactions-admin-table → GET /api/transactions?filters... ; update status → PATCH /api/transactions/:id (or call worker via webhook).
+
+notifications-form → POST /api/notifications (broadcast).
+
+audit-view → GET /api/audit_logs?actor_id=....
+
+Chain-IQ (user)
+
+Login → POST /api/auth/login (store tokens).
+
+Dashboard / balances:
+
+On load: GET /api/crypto_assets and GET /api/user_balances?user_id=me (or attach balances into user doc).
+
+Deposit Button next to asset: call GET /api/deposit_addresses?asset_id=... → choose first active address and display QR in qr-code-container and address text in qr-address-text.
+
+Withdraw / Convert forms:
+
+Validate client-side, then POST /api/transactions with body { user_id, type, asset_id, amount, dest, metadata }.
+
+Response: transaction created (status pending). UI shows pending and polls or listens for socket updates.
+
+Transactions page (transactions-page-table-container): GET /api/transactions?user_id=me&page=1&limit=20.
+
+Cards page:
+
+GET /api/cards?user_id=me
+
+Request new card → POST /api/cards (server will enforce KYC & limits).
+
+Pin set/freeze → PATCH /api/cards/:id (server only).
+
+KYC upload:
+
+Form uses FormData, POST /api/kyc_submissions (file fields). Show upload progress; after upload show status returned.
+
+Notifications:
+
+GET /api/notifications?user_id=me
+
+Use socket for real-time pushes.
+
+Theme: call GET /api/platform_settings and apply style changes.
+
+10 — api.js (client) — basic skeleton
+
+Add this as a single source-of-truth API wrapper; include token management & error handling.
+
+// api.js
+const API_BASE = window.__API_BASE__ || "https://api.example.com";
+
+function getToken(){ return localStorage.getItem('ACCESS_TOKEN'); }
+function setToken(t){ localStorage.setItem('ACCESS_TOKEN', t); }
+
+async function request(path, { method='GET', body=null, headers={} } = {}) {
+  const opts = { method, headers: { ...headers } };
+  if (getToken()) opts.headers['Authorization'] = `Bearer ${getToken()}`;
+  if (body && !(body instanceof FormData)) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  } else if (body instanceof FormData) {
+    opts.body = body;
+    // let browser set boundary
+  }
+  const res = await fetch(API_BASE + path, opts);
+  if (!res.ok) {
+    let err;
+    try { err = await res.json(); } catch(e) { err = { message: res.statusText }; }
+    throw err;
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+export const api = {
+  get: (p) => request(p),
+  post: (p, b) => request(p, { method: 'POST', body: b }),
+  patch: (p, b) => request(p, { method: 'PATCH', body: b }),
+  del: (p) => request(p, { method: 'DELETE' }),
+};
+
+11 — Server implementation snippets (Node/Express + Mongoose) — quick start
+11.1 Basic express server
+// app.js
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
+import routes from './routes/index.js';
+
+const app = express();
+app.use(helmet());
+app.use(cors({ origin: process.env.CLIENT_ORIGIN, credentials: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.use('/api', routes);
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ ok:false, message: err.message });
+});
+
+mongoose.connect(process.env.MONGO_URI).then(()=> {
+  app.listen(process.env.PORT||3000);
+});
+
+11.2 Example Mongoose model (Transaction)
+import mongoose from 'mongoose';
+const TransactionSchema = new mongoose.Schema({
+  user_id: { type: mongoose.Types.ObjectId, required: true, ref: 'User' },
+  type: { type: String, enum: ['deposit','withdrawal','conversion'], required: true },
+  asset_id: { type: mongoose.Types.ObjectId, ref: 'CryptoAsset' },
+  amount: Number, fee: Number,
+  status: { type: String, enum: ['pending','completed','failed'], default:'pending' },
+  metadata: {}
+}, { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }});
+export default mongoose.model('Transaction', TransactionSchema);
+
+11.3 File upload endpoint (multer → S3)
+
+Use multer memory storage then stream to S3; return S3 URL and store in kyc_submissions.
+
+12 — Migration path from static → dynamic (step-by-step manual)
+
+This is a prioritized, safe rollout plan.
+
+Phase 0 — Preparation (repo & infra)
+
+Create Git repo; add backoffice.html, Chain-IQ.html into client/ folder.
+
+Create server/ Node project. Add packages: express, mongoose, multer, jsonwebtoken, bcrypt/argon2, socket.io, helmet, joi, pino.
+
+Add Dockerfile for server & client. Create docker-compose.yml with services: app, mongo, minio (for dev object storage), redis (for job queue), nginx (optional).
+
+Create .env template (MONGO_URI, JWT_SECRET, S3 credentials, API_BASE etc.)
+
+Phase 1 — API & mock adapter
+
+Implement API wrapper api.js in client that supports both mock-mode and real-mode.
+
+Add a global flag USE_API = !!window.__API_BASE__. When false, calls return existing mock arrays (no UI change). This lets you gradually flip pages to server.
+
+Implement GET /api/platform_settings in server and wire applyPlatformDesign() to call it. Flip to API mode to test.
+
+Phase 2 — Read-only pages (safe)
+
+Migrate the Crypto Assets page: replace local mock with GET /api/crypto_assets. Validate UI renders.
+
+Migrate Transactions list (read-only): GET /api/transactions?user_id=me with server pagination.
+
+Add loading skeletons and error handling.
+
+Phase 3 — Write flows (careful)
+
+Implement POST /api/transactions and change Withdraw/Convert flows to submit to server. Initially keep server using a mocked worker but create transaction docs to test.
+
+Implement Deposit addresses API & change deposit modal to fetch addresses. Test QR rendering.
+
+Phase 4 — Admin & KYC
+
+Implement admin endpoints for crypto_assets, deposit_addresses, kyc_submissions, users.
+
+Migrate Backoffice pages to use these endpoints for add/edit/delete.
+
+Add file upload to KYC workflow; test S3 integration.
+
+Phase 5 — Real background processing & security hardening
+
+Implement worker to process external network interactions for deposits/withdrawals.
+
+Add audit logging on admin-sensitive actions.
+
+Harden auth (token refresh), add rate-limiting, enable HTTPS & CORS config.
+
+Phase 6 — Real-time & operational
+
+Add Socket.IO for notifications & transaction updates.
+
+Add logging/monitoring and backups of MongoDB (daily snapshot).
+
+Load testing & pre-launch security audit.
+
+13 — Testing & QA
+
+Unit tests: Mongoose models & validation (Jest/Mocha).
+
+Integration tests: API endpoints (Supertest).
+
+E2E tests: Cypress for user journeys (login, deposit, new card request).
+
+Security tests: SAST/DAST, dependency scan (Snyk), fuzzing for upload endpoints.
+
+Manual QA checklist: form validation, KYC upload acceptance, deposit QR addresses showing correctly, transaction idempotency, admin permission checks.
+
+14 — Deployment (Docker + Compose) — minimal
+
+docker-compose.yml services:
+
+app (Node) — build & env
+
+mongo (official)
+
+minio (dev S3)
+
+redis (for queue)
+
+nginx (optional reverse proxy)
+Set up CI pipeline to build & push containers, run DB migrations (if any), and spin up services. Use Kubernetes for production if required.
+
+15 — Monitoring & ops
+
+Metrics: Prometheus + Grafana or hosted solution.
+
+Logs: ELK or Graylog / Cloud provider logging.
+
+Alerting: on queue backlog, worker failures, deposit confirmations errors.
+
+Backups: MongoDB snapshots daily; test restore monthly.
+
+16 — Full mapping table (UI element → API call) — concise list
+
+(Use these exact API routes when implementing front-end changes.)
+
+Backoffice:
+
+platform-settings-form → GET/POST /api/platform_settings
+
+crypto-assets-table → GET/POST/PATCH/DELETE /api/crypto_assets
+
+deposit-addresses-table → GET/POST/PATCH /api/deposit_addresses
+
+users-table → GET/PATCH /api/users
+
+kyc-submissions-table → GET/PATCH /api/kyc_submissions
+
+transactions-admin-table → GET/PATCH /api/transactions
+
+notifications-form → POST /api/notifications
+
+Chain-IQ:
+
+login-form → POST /api/auth/login
+
+dashboard-balance-fetch → GET /api/crypto_assets + GET /api/user_balances?user_id=me
+
+deposit-btn / qr-code-container → GET /api/deposit_addresses?asset_id=...
+
+withdraw-form → POST /api/transactions
+
+transactions-page → GET /api/transactions?user_id=me&page=1&limit=20
+
+cards-page → GET /api/cards?user_id=me & POST /api/cards
+
+kyc-upload-form → POST /api/kyc_submissions (multipart)
+
+notifications-list → GET /api/notifications?user_id=me + socket
+
+17 — Recommended code & implementation standards
+
+Follow REST conventions and use 2xx/4xx/5xx properly.
+
+Use consistent error format { ok:false, message, errors?:{field:msg} }.
+
+All forms show field-level errors returned by server.
+
+Avoid storing tokens in localStorage if you can use secure httpOnly cookies. If you must use storage, secure storage and CORS policies strictly.
+
+18 — Rollout risk checklist (things to watch for)
+
+Race conditions where client updates local state but server later fails → always re-fetch authoritative balance after write ops.
+
+Never render untrusted strings via innerHTML. Use textContent and templates.
+
+Ensure idempotency for create-transaction endpoints to avoid duplicate withdrawals.
+
+Protect admin endpoints and UI; require MFA for admin accounts in production.
+
+19 — Example: small end-to-end change you can do now (pseudocode)
+
+Replace deposit modal address sourcing (client change only)
+
+Remove hardcoded cryptoData.addresses.
+
+In deposit button handler:
+
+async function openDepositModal(assetId) {
+  showLoader('deposit');
+  try {
+    const res = await api.get(`/api/deposit_addresses?asset_id=${assetId}&active=true`);
+    const addresses = res.data;
+    if (!addresses || addresses.length==0) return showToast('No deposit address available');
+    const address = addresses[0].address; // or rotate by usage_count
+    renderQRCode(address);
+    document.querySelector('#deposit-address-text').textContent = address;
+  } catch(e) { showToast('Failed to load deposit address'); }
+  hideLoader('deposit');
+}
+
+
+Test with a mocked API returning the same shape.
+
+20 — Final checklist (actionable immediate tasks)
+
+Create server/ skeleton with Express and Mongoose.
+
+Add api.js to client and a USE_API flag.
+
+Implement GET /api/platform_settings and wire applyPlatformDesign().
+
+Migrate Crypto Assets read-only page.
+
+Add auth endpoints and login UI.
+
+Implement deposit addresses API and change deposit UI.
+
+Implement transactions create/list endpoints and change UI accordingly.
+
+Implement KYC upload (multer → S3) and admin review.
+
+Add audit logs for admin actions.
+
+Harden security, add tests, and deploy to staging.
